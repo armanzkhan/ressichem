@@ -15,7 +15,7 @@ const REPORTS = [
   { id: "grade", label: "Grade-wise" },
   { id: "reactor-batch", label: "Reactor and batch" },
   { id: "weekly", label: "Weekly" },
-  // { id: "monthly", label: "Monthly" },
+  { id: "monthly", label: "Monthly" },
 ] as const;
 
 type ReportMode = (typeof REPORTS)[number]["id"];

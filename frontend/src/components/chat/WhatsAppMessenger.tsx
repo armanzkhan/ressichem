@@ -18,12 +18,17 @@ import {
   FileText,
   Camera,
   Mic,
+  Phone,
+  MoreVertical,
+  Trash2,
+  LogOut,
   Smile,
   Square,
   Download,
 } from "lucide-react";
 import {
   chatApi,
+  getChatViewerIds,
   isOwnChatMessage,
   type ChatContact,
   type ChatConversation,
@@ -33,8 +38,9 @@ import { getAuthToken } from "@/lib/auth";
 import { getBackendUrl } from "@/lib/getBackendUrl";
 import { assistantConfig } from "@/lib/ressichemAssistantConfig";
 import realtimeNotificationService from "@/services/realtimeNotificationService";
+import { VoiceCallHost, type VoiceCallHandle } from "@/components/chat/VoiceCall";
 
-type View = "list" | "chat" | "new" | "group";
+type View = "list" | "chat" | "new" | "group" | "info" | "addMembers";
 
 const QUICK_EMOJIS = ["😀", "😂", "😍", "👍", "🙏", "✅", "🔥", "🎉", "❤️", "👏", "😅", "🤝"];
 
@@ -164,6 +170,7 @@ export default function WhatsAppMessenger() {
   const [text, setText] = useState("");
   const [search, setSearch] = useState("");
   const [groupName, setGroupName] = useState("");
+  const [groupAbout, setGroupAbout] = useState("");
   const [selectedMembers, setSelectedMembers] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
   const [sending, setSending] = useState(false);
@@ -173,10 +180,12 @@ export default function WhatsAppMessenger() {
   const [mentionQuery, setMentionQuery] = useState<string | null>(null);
   const [attachMenuOpen, setAttachMenuOpen] = useState(false);
   const [emojiOpen, setEmojiOpen] = useState(false);
+  const [chatMenu, setChatMenu] = useState(false);
   const [pendingAttach, setPendingAttach] = useState<PendingAttach | null>(null);
   const [recording, setRecording] = useState(false);
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
+  const callRef = useRef<VoiceCallHandle>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const photoInputRef = useRef<HTMLInputElement>(null);
   const docInputRef = useRef<HTMLInputElement>(null);
@@ -205,6 +214,16 @@ export default function WhatsAppMessenger() {
     const q = mentionQuery.trim().toLowerCase();
     return mentionCandidates.filter((p) => !q || p.name.toLowerCase().includes(q)).slice(0, 6);
   }, [mentionCandidates, mentionQuery]);
+
+  const amGroupAdmin = useMemo(() => {
+    if (!active || active.type !== "group") return false;
+    const mine = new Set(getChatViewerIds());
+    return (active.participants || []).some(
+      (person) =>
+        person.membership === "admin" &&
+        (mine.has(person.userId) || (person.mongoId ? mine.has(String(person.mongoId)) : false))
+    );
+  }, [active]);
 
   const totalUnread = useMemo(
     () => (authed ? conversations.reduce((sum, c) => sum + (c.unreadCount || 0), 0) : 0),
@@ -286,7 +305,9 @@ export default function WhatsAppMessenger() {
 
   useEffect(() => {
     if (!open || !authed) return;
-    if (view === "new" || view === "group") void loadContacts(search);
+    if (view === "new" || view === "group" || view === "addMembers" || (view === "list" && search.trim())) {
+      void loadContacts(search);
+    }
   }, [open, authed, view, search, loadContacts]);
 
   useEffect(() => {
@@ -369,6 +390,15 @@ export default function WhatsAppMessenger() {
       }
       if (payload?.type === "chat_conversation_updated" && payload.conversation) {
         const conv = payload.conversation as ChatConversation;
+        if (conv.removed) {
+          setConversations((prev) => prev.filter((c) => c._id !== conv._id));
+          if (active && active._id === conv._id) {
+            setActive(null);
+            setMessages([]);
+            setView("list");
+          }
+          return;
+        }
         setConversations((prev) => {
           const others = prev.filter((c) => c._id !== conv._id);
           return [conv, ...others];
@@ -692,8 +722,131 @@ export default function WhatsAppMessenger() {
     }
   };
 
+  const rememberGroup = (conv: ChatConversation) => {
+    setActive(conv);
+    setGroupName(conv.name);
+    setGroupAbout(conv.description || "");
+    setConversations((prev) => {
+      const others = prev.filter((c) => c._id !== conv._id);
+      return [conv, ...others];
+    });
+  };
+
+  const saveGroupDetails = async () => {
+    if (!active) return;
+    setLoading(true);
+    setError("");
+    try {
+      const res = await chatApi.updateGroup(active._id, {
+        name: groupName.trim(),
+        description: groupAbout.trim(),
+      });
+      rememberGroup(res.data);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not update the group");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const addMembersToGroup = async () => {
+    if (!active || selectedMembers.length === 0) {
+      setError("Select at least one person");
+      return;
+    }
+    setLoading(true);
+    setError("");
+    try {
+      const res = await chatApi.addMembers(active._id, selectedMembers);
+      setSelectedMembers([]);
+      setSearch("");
+      rememberGroup(res.data);
+      setView("info");
+      const messagesRes = await chatApi.listMessages(res.data._id);
+      setMessages(messagesRes.data || []);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not add members");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const removeGroupMember = async (userId: string, name: string) => {
+    if (!active) return;
+    if (!window.confirm(`Remove ${name} from this group?`)) return;
+    setLoading(true);
+    setError("");
+    try {
+      const res = await chatApi.removeMember(active._id, userId);
+      rememberGroup(res.data);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not remove that member");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const changeGroupAdmin = async (userId: string, membership: "admin" | "member") => {
+    if (!active) return;
+    setLoading(true);
+    setError("");
+    try {
+      const res = await chatApi.setGroupAdmin(active._id, userId, membership);
+      rememberGroup(res.data);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not update the admin");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const deleteCurrentChat = async (conversationId?: string) => {
+    const id = conversationId || active?._id;
+    if (!id) return;
+    if (!window.confirm("Delete this chat from your list? The other person still has it.")) return;
+    setChatMenu(false);
+    setLoading(true);
+    setError("");
+    try {
+      await chatApi.deleteConversation(id);
+      setConversations((prev) => prev.filter((c) => c._id !== id));
+      if (active?._id === id) {
+        setActive(null);
+        setMessages([]);
+        setView("list");
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not delete the chat");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const leaveCurrentGroup = async (conversationId?: string) => {
+    const id = conversationId || active?._id;
+    if (!id) return;
+    if (!window.confirm("Exit this group?")) return;
+    setChatMenu(false);
+    setLoading(true);
+    setError("");
+    try {
+      await chatApi.leaveGroup(id);
+      setConversations((prev) => prev.filter((c) => c._id !== id));
+      if (!active || active._id === id) {
+        setActive(null);
+        setMessages([]);
+        setView("list");
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not leave the group");
+    } finally {
+      setLoading(false);
+    }
+  };
+
   return (
     <>
+      <VoiceCallHost ref={callRef} authed={authed} />
       <button
         type="button"
         onClick={() => {
@@ -705,7 +858,7 @@ export default function WhatsAppMessenger() {
           setView("list");
           void loadConversations();
         }}
-        className="fixed bottom-6 right-24 z-50 flex h-14 w-14 items-center justify-center rounded-full bg-[#25D366] text-white shadow-lg transition hover:scale-105 hover:bg-[#1ebe57] focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+        className="fixed bottom-6 right-24 z-[70] flex h-14 w-14 items-center justify-center rounded-full bg-[#25D366] text-white shadow-lg transition hover:scale-105 hover:bg-[#1ebe57] focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
         aria-label="Open messages"
         title={authed ? "Messages" : "Chat with Ressichem AI"}
       >
@@ -718,13 +871,25 @@ export default function WhatsAppMessenger() {
       </button>
 
       {open ? (
-        <div className="fixed bottom-24 right-6 z-50 w-[min(100vw-1.5rem,26rem)] h-[min(100vh-8rem,36rem)] rounded-2xl overflow-hidden shadow-2xl border border-emerald-900/20 bg-[#0b141a] text-slate-100 flex flex-col min-w-0">
+        <div className="fixed bottom-24 right-6 z-[70] w-[min(100vw-1.5rem,26rem)] h-[min(36rem,calc(100vh-11.5rem))] rounded-2xl overflow-hidden shadow-2xl border border-emerald-900/20 bg-[#0b141a] text-slate-100 flex flex-col min-w-0">
           <header className="bg-[#202c33] px-3 py-3 flex items-center gap-2 shrink-0 min-w-0">
             {view !== "list" && authed ? (
               <button
                 type="button"
                 className="p-1.5 rounded-full hover:bg-white/10"
                 onClick={() => {
+                  if (view === "addMembers") {
+                    setView("info");
+                    setSearch("");
+                    setSelectedMembers([]);
+                    setError("");
+                    return;
+                  }
+                  if (view === "info") {
+                    setView("chat");
+                    setError("");
+                    return;
+                  }
                   setView("list");
                   setActive(null);
                   setMessages([]);
@@ -736,20 +901,37 @@ export default function WhatsAppMessenger() {
               </button>
             ) : null}
             <div className="flex-1 min-w-0">
-              <p className="font-semibold truncate">
-                {view === "list"
-                  ? "Messages"
-                  : view === "new"
-                    ? "New chat"
-                    : view === "group"
-                      ? "New group"
-                      : active?.name || "Chat"}
-              </p>
               {view === "chat" && active?.type === "group" ? (
-                <p className="text-[11px] text-slate-400 truncate">
-                  {(active.participants || []).map((p) => p.name || p.email).join(", ")}
+                <button
+                  type="button"
+                  className="min-w-0 text-left"
+                  onClick={() => {
+                    setGroupName(active.name);
+                    setGroupAbout(active.description || "");
+                    setError("");
+                    setView("info");
+                  }}
+                >
+                  <p className="font-semibold truncate">{active.name}</p>
+                  <p className="text-[11px] text-slate-400 truncate">
+                    {(active.participants || []).length} members · group info
+                  </p>
+                </button>
+              ) : (
+                <p className="font-semibold truncate">
+                  {view === "list"
+                    ? "Messages"
+                    : view === "new"
+                      ? "New chat"
+                      : view === "group"
+                        ? "New group"
+                        : view === "info"
+                          ? "Group info"
+                          : view === "addMembers"
+                            ? "Add members"
+                            : active?.name || "Chat"}
                 </p>
-              ) : null}
+              )}
               {!authed ? (
                 <p className="text-[11px] text-amber-300/90 truncate">
                   Guest mode — sign in for team chat & notifications
@@ -786,6 +968,52 @@ export default function WhatsAppMessenger() {
                 </button>
               </div>
             ) : null}
+            {view === "chat" && active ? (
+              <button
+                type="button"
+                title="Voice call"
+                className="p-2 rounded-full hover:bg-white/10"
+                onClick={() => callRef.current?.start(active)}
+                aria-label="Voice call"
+              >
+                <Phone className="h-5 w-5" />
+              </button>
+            ) : null}
+            {view === "chat" && active && authed ? (
+              <div className="relative">
+                <button
+                  type="button"
+                  title="Chat options"
+                  className="p-2 rounded-full hover:bg-white/10"
+                  onClick={() => setChatMenu((openMenu) => !openMenu)}
+                  aria-label="Chat options"
+                >
+                  <MoreVertical className="h-5 w-5" />
+                </button>
+                {chatMenu ? (
+                  <div className="absolute right-0 top-11 z-20 w-44 overflow-hidden rounded-lg bg-[#233138] py-1 text-sm shadow-xl">
+                    {active.type === "group" ? (
+                      <button
+                        type="button"
+                        className="flex w-full items-center gap-2 px-3 py-2 text-left hover:bg-white/10"
+                        onClick={() => void leaveCurrentGroup(active._id)}
+                      >
+                        <LogOut className="h-4 w-4" />
+                        Exit group
+                      </button>
+                    ) : null}
+                    <button
+                      type="button"
+                      className="flex w-full items-center gap-2 px-3 py-2 text-left text-red-300 hover:bg-white/10"
+                      onClick={() => void deleteCurrentChat(active._id)}
+                    >
+                      <Trash2 className="h-4 w-4" />
+                      Delete chat
+                    </button>
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
             <button
               type="button"
               className="p-2 rounded-full hover:bg-white/10"
@@ -802,17 +1030,64 @@ export default function WhatsAppMessenger() {
 
           {view === "list" ? (
             <div className="flex-1 overflow-y-auto overflow-x-hidden bg-[#111b21] min-w-0">
-              {conversations.length === 0 ? (
+              {authed ? (
+                <div className="sticky top-0 z-10 flex items-center gap-2 bg-[#202c33] px-3 py-2">
+                  <Search className="h-4 w-4 text-slate-400" />
+                  <input
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    placeholder="Search name or phone"
+                    className="flex-1 bg-transparent text-sm outline-none"
+                  />
+                </div>
+              ) : null}
+              {search.trim() && authed
+                ? contacts
+                    .filter((c) => !c.isAiBot || /ai|ressichem|assistant/i.test(search))
+                    .map((c) => (
+                      <button
+                        key={c.userId}
+                        type="button"
+                        onClick={() => void startDirect(c)}
+                        className="flex w-full items-center gap-3 border-b border-white/5 px-3 py-3 text-left hover:bg-[#202c33]"
+                      >
+                        <span
+                          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-sm font-semibold ${
+                            c.isAiBot ? "bg-violet-600" : "bg-sky-700"
+                          }`}
+                        >
+                          {c.isAiBot ? <Bot className="h-5 w-5" /> : initials(c.name)}
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate font-medium">{c.name}</span>
+                          <span className="block truncate text-xs text-slate-400">
+                            {[c.phone, c.role, c.department].filter(Boolean).join(" · ")}
+                          </span>
+                        </span>
+                      </button>
+                    ))
+                : null}
+              {search.trim() && authed && contacts.filter((c) => !c.isAiBot || /ai|ressichem|assistant/i.test(search)).length === 0 ? (
+                <p className="p-6 text-center text-sm text-slate-400">No one matches that name or number.</p>
+              ) : null}
+              {!search.trim() && conversations.length === 0 ? (
                 <p className="p-6 text-sm text-slate-400 text-center">
                   No chats yet. Tap + to message someone or create a group.
                 </p>
-              ) : (
-                conversations.map((c) => (
-                  <button
+              ) : null}
+              {!search.trim()
+                ? conversations.map((c) => (
+                  <div
                     key={c._id}
+                    className="flex w-full items-center gap-1 border-b border-white/5 hover:bg-[#202c33]"
+                  >
+                  <button
                     type="button"
-                    onClick={() => void openConversation(c)}
-                    className="w-full flex items-center gap-3 px-3 py-3 hover:bg-[#202c33] border-b border-white/5 text-left"
+                    onClick={() => {
+                      setChatMenu(false);
+                      void openConversation(c);
+                    }}
+                    className="flex min-w-0 flex-1 items-center gap-3 px-3 py-3 text-left"
                   >
                     <span
                       className={`h-11 w-11 rounded-full flex items-center justify-center text-sm font-semibold shrink-0 ${
@@ -844,8 +1119,18 @@ export default function WhatsAppMessenger() {
                       </span>
                     </span>
                   </button>
+                  <button
+                    type="button"
+                    title={c.type === "group" ? "Exit group" : "Delete chat"}
+                    aria-label={c.type === "group" ? "Exit group" : "Delete chat"}
+                    className="mr-2 rounded-full p-2 text-slate-400 hover:bg-white/10 hover:text-red-300"
+                    onClick={() => void (c.type === "group" ? leaveCurrentGroup(c._id) : deleteCurrentChat(c._id))}
+                  >
+                    {c.type === "group" ? <LogOut className="h-4 w-4" /> : <Trash2 className="h-4 w-4" />}
+                  </button>
+                  </div>
                 ))
-              )}
+                : null}
             </div>
           ) : null}
 
@@ -859,6 +1144,9 @@ export default function WhatsAppMessenger() {
                     placeholder="Group name"
                     className="w-full rounded-lg bg-[#202c33] px-3 py-2 text-sm outline-none focus:ring-1 focus:ring-emerald-500"
                   />
+                  <p className="text-[11px] text-slate-400">
+                    You will be the group admin. After it is created, open group info to add people or make more admins.
+                  </p>
                   <button
                     type="button"
                     disabled={loading}
@@ -874,7 +1162,7 @@ export default function WhatsAppMessenger() {
                 <input
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Search people"
+                  placeholder="Search name or phone"
                   className="flex-1 bg-transparent text-sm outline-none"
                 />
               </div>
@@ -906,7 +1194,7 @@ export default function WhatsAppMessenger() {
                       <span className="min-w-0 flex-1">
                         <span className="block font-medium truncate">{c.name}</span>
                         <span className="block text-xs text-slate-400 truncate">
-                          {[c.role, c.department, c.email].filter(Boolean).join(" · ")}
+                          {[c.phone, c.role, c.department].filter(Boolean).join(" · ") || c.email}
                         </span>
                       </span>
                       {view === "group" && !c.isAiBot ? (
@@ -922,6 +1210,186 @@ export default function WhatsAppMessenger() {
               </div>
             </div>
           )}
+
+          {(view === "info" || view === "addMembers") && active?.type === "group" ? (
+            <div className="flex-1 overflow-y-auto bg-[#111b21] min-w-0">
+              {view === "info" ? (
+                <div className="p-3 space-y-4">
+                  <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-emerald-700 text-xl font-semibold">
+                    {initials(active.name)}
+                  </div>
+                  {amGroupAdmin ? (
+                    <div className="space-y-2">
+                      <input
+                        value={groupName}
+                        onChange={(e) => setGroupName(e.target.value)}
+                        placeholder="Group name"
+                        className="w-full rounded-lg bg-[#202c33] px-3 py-2 text-sm outline-none focus:ring-1 focus:ring-emerald-500"
+                      />
+                      <textarea
+                        value={groupAbout}
+                        onChange={(e) => setGroupAbout(e.target.value)}
+                        placeholder="Group description"
+                        rows={2}
+                        className="w-full rounded-lg bg-[#202c33] px-3 py-2 text-sm outline-none focus:ring-1 focus:ring-emerald-500"
+                      />
+                      <button
+                        type="button"
+                        disabled={loading || !groupName.trim()}
+                        onClick={() => void saveGroupDetails()}
+                        className="w-full rounded-lg bg-[#25D366] py-2 text-sm font-semibold text-[#111] disabled:opacity-50"
+                      >
+                        Save group details
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="text-center">
+                      <p className="font-semibold">{active.name}</p>
+                      {active.description ? <p className="mt-1 text-sm text-slate-400">{active.description}</p> : null}
+                    </div>
+                  )}
+                  <div className="flex items-center justify-between">
+                    <p className="text-sm text-slate-300">{(active.participants || []).length} members</p>
+                    {amGroupAdmin ? (
+                      <button
+                        type="button"
+                        className="text-sm font-medium text-[#25D366]"
+                        onClick={() => {
+                          setSelectedMembers([]);
+                          setSearch("");
+                          setError("");
+                          setView("addMembers");
+                        }}
+                      >
+                        Add members
+                      </button>
+                    ) : null}
+                  </div>
+                  <div className="divide-y divide-white/5 overflow-hidden rounded-xl bg-[#202c33]">
+                    {[...(active.participants || [])]
+                      .sort((a, b) => Number(b.membership === "admin") - Number(a.membership === "admin"))
+                      .map((person) => {
+                        const mine = new Set(getChatViewerIds());
+                        const isMe = mine.has(person.userId) || (person.mongoId ? mine.has(String(person.mongoId)) : false);
+                        return (
+                          <div key={person.userId} className="flex items-center gap-3 px-3 py-3">
+                            <span className="flex h-10 w-10 items-center justify-center rounded-full bg-sky-700 text-sm font-semibold">
+                              {initials(person.name || person.email || "?")}
+                            </span>
+                            <span className="min-w-0 flex-1">
+                              <span className="flex items-center gap-2">
+                                <span className="truncate font-medium">{isMe ? "You" : person.name || person.email}</span>
+                                {person.membership === "admin" ? (
+                                  <span className="rounded bg-[#25D366]/20 px-1.5 py-0.5 text-[10px] font-semibold text-[#25D366]">
+                                    Admin
+                                  </span>
+                                ) : null}
+                              </span>
+                              <span className="block truncate text-xs text-slate-400">{person.role || person.email}</span>
+                              {amGroupAdmin && !isMe ? (
+                                <span className="mt-1 flex gap-3 text-[11px]">
+                                  <button
+                                    type="button"
+                                    className="text-sky-300"
+                                    onClick={() =>
+                                      void changeGroupAdmin(
+                                        person.userId,
+                                        person.membership === "admin" ? "member" : "admin"
+                                      )
+                                    }
+                                  >
+                                    {person.membership === "admin" ? "Dismiss admin" : "Make admin"}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="text-red-300"
+                                    onClick={() => void removeGroupMember(person.userId, person.name || "this member")}
+                                  >
+                                    Remove
+                                  </button>
+                                </span>
+                              ) : null}
+                            </span>
+                          </div>
+                        );
+                      })}
+                  </div>
+                  <button
+                    type="button"
+                    disabled={loading}
+                    onClick={() => void leaveCurrentGroup()}
+                    className="w-full rounded-lg border border-red-500/40 py-2 text-sm font-semibold text-red-300 disabled:opacity-50"
+                  >
+                    Exit group
+                  </button>
+                </div>
+              ) : (
+                <div className="flex min-h-full flex-col">
+                  <div className="flex items-center gap-2 bg-[#202c33] px-3 py-2">
+                    <Search className="h-4 w-4 text-slate-400" />
+                    <input
+                      value={search}
+                      onChange={(e) => setSearch(e.target.value)}
+                      placeholder="Search name or phone"
+                      className="flex-1 bg-transparent text-sm outline-none"
+                    />
+                  </div>
+                  <div className="flex-1">
+                    {contacts
+                      .filter((c) => {
+                        if (c.isAiBot) return false;
+                        const ids = new Set(
+                          (active.participants || []).flatMap((p) =>
+                            [p.userId, p.mongoId].filter(Boolean).map(String)
+                          )
+                        );
+                        return !ids.has(c.userId) && !(c.mongoId && ids.has(String(c.mongoId)));
+                      })
+                      .map((c) => {
+                        const selected = selectedMembers.includes(c.userId);
+                        return (
+                          <button
+                            key={c.userId}
+                            type="button"
+                            onClick={() =>
+                              setSelectedMembers((prev) =>
+                                selected ? prev.filter((id) => id !== c.userId) : [...prev, c.userId]
+                              )
+                            }
+                            className="flex w-full items-center gap-3 border-b border-white/5 px-3 py-3 text-left hover:bg-[#202c33]"
+                          >
+                            <span className="flex h-10 w-10 items-center justify-center rounded-full bg-sky-700 text-sm font-semibold">
+                              {initials(c.name)}
+                            </span>
+                            <span className="min-w-0 flex-1">
+                              <span className="block truncate font-medium">{c.name}</span>
+                              <span className="block truncate text-xs text-slate-400">
+                                {[c.phone, c.role, c.department].filter(Boolean).join(" · ")}
+                              </span>
+                            </span>
+                            <span
+                              className={`h-5 w-5 rounded border ${
+                                selected ? "bg-[#25D366] border-[#25D366]" : "border-slate-500"
+                              }`}
+                            />
+                          </button>
+                        );
+                      })}
+                  </div>
+                  <div className="p-3">
+                    <button
+                      type="button"
+                      disabled={loading || selectedMembers.length === 0}
+                      onClick={() => void addMembersToGroup()}
+                      className="w-full rounded-lg bg-[#25D366] py-2 text-sm font-semibold text-[#111] disabled:opacity-50"
+                    >
+                      Add {selectedMembers.length || ""} {selectedMembers.length === 1 ? "member" : "members"}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          ) : null}
 
           {view === "chat" && active ? (
             <>

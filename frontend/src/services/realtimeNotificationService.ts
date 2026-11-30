@@ -41,6 +41,7 @@ class RealtimeNotificationService {
   private intentionalClose = false;
   private listeners: ((notification: RealtimeNotification) => void)[] = [];
   private chatListeners: ((payload: any) => void)[] = [];
+  private callListeners: ((signal: any) => void)[] = [];
   private token: string | null = null;
   private userType: string | null = null;
   private userId: string | null = null;
@@ -137,12 +138,13 @@ class RealtimeNotificationService {
       } catch {
         /* ignore jwt decode */
       }
+      const ids = [...userIds];
       this.ws.send(JSON.stringify({
         type: 'authenticate',
         token: this.token,
         userType: this.userType,
-        userId: this.userId,
-        userIds: [...userIds],
+        userId: this.userId || ids[0] || null,
+        userIds: ids,
       }));
     }
   }
@@ -543,6 +545,16 @@ class RealtimeNotificationService {
         this.showPopupNotification(notification);
         break;
 
+      case 'call_signal':
+        this.callListeners.forEach((listener) => {
+          try {
+            listener((message as any).signal);
+          } catch (error) {
+            console.error('Error in call listener:', error);
+          }
+        });
+        break;
+
       case 'chat_message':
       case 'chat_message_status':
       case 'chat_conversation_updated':
@@ -676,6 +688,21 @@ class RealtimeNotificationService {
 
   removeListener(listener: (notification: RealtimeNotification) => void) {
     this.listeners = this.listeners.filter(l => l !== listener);
+  }
+
+  sendCallSignal(signal: Record<string, unknown>) {
+    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
+      throw new Error("Voice calls need a live connection. Stay signed in and try again.");
+    }
+    this.ws.send(JSON.stringify({ type: "call_signal", signal }));
+  }
+
+  addCallListener(listener: (signal: any) => void) {
+    this.callListeners.push(listener);
+  }
+
+  removeCallListener(listener: (signal: any) => void) {
+    this.callListeners = this.callListeners.filter((item) => item !== listener);
   }
 
   addChatListener(listener: (payload: any) => void) {

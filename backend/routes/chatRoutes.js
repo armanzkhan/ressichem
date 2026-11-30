@@ -72,6 +72,11 @@ router.get("/conversations/:id/messages", chatController.listMessages);
 router.post("/conversations/:id/messages", optionalChatUpload, chatController.sendMessage);
 router.post("/conversations/:id/messages/:messageId/delivered", chatController.markMessageDelivered);
 router.post("/conversations/:id/read", chatController.markRead);
+router.patch("/conversations/:id", chatController.updateGroup);
 router.post("/conversations/:id/members", chatController.addMembers);
+router.delete("/conversations/:id/members/:userId", chatController.removeMember);
+router.post("/conversations/:id/admins", chatController.setGroupAdmin);
+router.post("/conversations/:id/leave", chatController.leaveGroup);
+router.delete("/conversations/:id", chatController.deleteConversation);
 
 module.exports = router;

@@ -50,6 +50,9 @@ class RealtimeService {
       case 'subscribe':
         this.subscribeToUpdates(ws, data);
         break;
+      case 'call_signal':
+        this.relayCallSignal(ws, data);
+        break;
       default:
         console.log('Unknown message type:', data.type);
     }
@@ -100,6 +103,45 @@ class RealtimeService {
 
   removeConnection(ws) {
     this.connections.delete(ws);
+  }
+
+  relayCallSignal(ws, data) {
+    const connection = this.connections.get(ws);
+    if (!connection) {
+      ws.send(JSON.stringify({ type: "error", message: "Not authenticated" }));
+      return;
+    }
+    const signal = data && data.signal && typeof data.signal === "object" ? data.signal : null;
+    if (!signal || !signal.callId || !signal.kind) return;
+    const targets = [...new Set((Array.isArray(signal.toUserIds) ? signal.toUserIds : []).map((id) => String(id)).filter(Boolean))];
+    if (!targets.length) return;
+    const self = new Set(
+      [connection.userId, ...(connection.userIds || [])].filter(Boolean).map((id) => String(id))
+    );
+    const fromUserId = [...self][0] || "";
+    if (!fromUserId) return;
+    const payload = JSON.stringify({
+      type: "call_signal",
+      signal: {
+        kind: String(signal.kind),
+        callId: String(signal.callId),
+        conversationId: String(signal.conversationId || ""),
+        fromUserId,
+        fromName: String(signal.fromName || "Teammate").slice(0, 80),
+        fromTabId: String(signal.fromTabId || ""),
+        toTabId: String(signal.toTabId || ""),
+        toUserIds: targets,
+        sdp: signal.sdp || null,
+        candidate: signal.candidate || null,
+      },
+    });
+    for (const [client, info] of this.connections) {
+      if (client === ws || client.readyState !== WebSocket.OPEN) continue;
+      const aliases = [info.userId, ...(info.userIds || [])].filter(Boolean).map((id) => String(id));
+      if (aliases.some((id) => self.has(id))) continue;
+      if (!aliases.some((id) => targets.includes(id))) continue;
+      client.send(payload);
+    }
   }
 
   // Send updates to specific users (matches primary userId or any alias ids)

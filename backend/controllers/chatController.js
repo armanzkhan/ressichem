@@ -110,6 +110,30 @@ function clearUnreadForViewer(conv, viewerUserId, extraViewerIds = []) {
   for (const id of ids) conv.unreadBy.set(id, 0);
 }
 
+function resolvedParticipants(conv) {
+  const list = conv.participants || [];
+  const anyAdmin = list.some((p) => p.membership === "admin");
+  return list.map((p) => {
+    const raw = p.toObject ? p.toObject() : p;
+    let membership = raw.membership === "admin" ? "admin" : "member";
+    if (!anyAdmin && (
+      String(raw.userId) === String(conv.createdBy || "") ||
+      (raw.mongoId && String(raw.mongoId) === String(conv.createdBy || ""))
+    )) {
+      membership = "admin";
+    }
+    return {
+      userId: String(raw.userId || ""),
+      mongoId: raw.mongoId ? String(raw.mongoId) : null,
+      email: raw.email || "",
+      name: raw.name || "",
+      role: raw.role || "",
+      membership,
+      joinedAt: raw.joinedAt || null,
+    };
+  });
+}
+
 function serializeConversation(conv, viewerUserId, extraViewerIds = []) {
   const obj = conv.toObject ? conv.toObject() : conv;
   return {
@@ -119,7 +143,7 @@ function serializeConversation(conv, viewerUserId, extraViewerIds = []) {
     name: conversationTitle(obj, viewerUserId),
     description: obj.description || "",
     avatarUrl: obj.avatarUrl || "",
-    participants: obj.participants || [],
+    participants: obj.type === "group" ? resolvedParticipants(obj) : obj.participants || [],
     participantUserIds: obj.participantUserIds || [],
     createdBy: obj.createdBy || "",
     lastMessage: obj.lastMessage || null,
@@ -127,6 +151,113 @@ function serializeConversation(conv, viewerUserId, extraViewerIds = []) {
     createdAt: obj.createdAt,
     updatedAt: obj.updatedAt,
   };
+}
+
+function viewerParticipant(conv, req) {
+  const ids = new Set(viewerIds(req));
+  return (conv.participants || []).find(
+    (p) => ids.has(String(p.userId)) || (p.mongoId && ids.has(String(p.mongoId)))
+  );
+}
+
+function isGroupAdmin(conv, req) {
+  const me = viewerParticipant(conv, req);
+  if (!me) return false;
+  if (me.membership === "admin") return true;
+  const anyAdmin = (conv.participants || []).some((p) => p.membership === "admin");
+  if (anyAdmin) return false;
+  const created = String(conv.createdBy || "");
+  return String(me.userId) === created || (me.mongoId && String(me.mongoId) === created);
+}
+
+function ensureGroupAdmins(conv) {
+  if ((conv.participants || []).some((p) => p.membership === "admin")) return;
+  const creator = (conv.participants || []).find((p) => String(p.userId) === String(conv.createdBy || ""));
+  if (creator) creator.membership = "admin";
+  else if (conv.participants?.[0]) conv.participants[0].membership = "admin";
+}
+
+function findParticipant(conv, userId) {
+  const id = String(userId || "");
+  return (conv.participants || []).find(
+    (p) => String(p.userId) === id || (p.mongoId && String(p.mongoId) === id)
+  );
+}
+
+function removeParticipant(conv, participant) {
+  const uid = String(participant.userId);
+  const mid = participant.mongoId ? String(participant.mongoId) : "";
+  conv.participants = (conv.participants || []).filter((p) => String(p.userId) !== uid);
+  conv.participantUserIds = (conv.participantUserIds || []).filter(
+    (id) => String(id) !== uid && String(id) !== mid
+  );
+  if (conv.unreadBy) {
+    conv.unreadBy.delete(uid);
+    if (mid) conv.unreadBy.delete(mid);
+  }
+  return [uid, mid].filter(Boolean);
+}
+
+function promoteIfNoAdmin(conv) {
+  if ((conv.participants || []).some((p) => p.membership === "admin")) return null;
+  const next = [...(conv.participants || [])].sort(
+    (a, b) => new Date(a.joinedAt || 0).getTime() - new Date(b.joinedAt || 0).getTime()
+  )[0];
+  if (!next) return null;
+  next.membership = "admin";
+  return next;
+}
+
+function broadcastConversation(conv, extras = []) {
+  const seen = new Set();
+  const send = (id, viewerId, removed) => {
+    const key = String(id || "");
+    if (!key || key === AI_BOT_USER_ID || seen.has(key)) return;
+    seen.add(key);
+    const conversation = serializeConversation(conv, viewerId || key);
+    if (removed) conversation.removed = true;
+    realtimeService.sendToUser(key, { type: "chat_conversation_updated", conversation });
+  };
+  for (const p of conv.participants || []) {
+    send(p.userId, String(p.userId), false);
+    if (p.mongoId) send(String(p.mongoId), String(p.userId), false);
+  }
+  for (const extra of extras) {
+    send(extra.id, extra.viewerId || extra.id, true);
+    if (extra.mongoId) send(extra.mongoId, extra.viewerId || extra.id, true);
+  }
+}
+
+async function announceGroup(conv, actor, text, extras = []) {
+  const actorId = String(actor?.user_id || actor?._id || "system");
+  const actorName = actor ? displayName(actor) : "Group";
+  const systemMsg = await ChatMessage.create({
+    company_id: conv.company_id,
+    conversationId: conv._id,
+    senderUserId: actorId,
+    senderName: actorName,
+    text,
+    messageType: "system",
+    readBy: [{ userId: actorId, readAt: new Date() }],
+  });
+  conv.lastMessage = {
+    text: systemMsg.text,
+    senderUserId: actorId,
+    senderName: actorName,
+    at: systemMsg.createdAt,
+  };
+  await conv.save();
+  const payload = {
+    type: "chat_message",
+    message: serializeMessage(systemMsg),
+    conversationId: String(conv._id),
+  };
+  emitToParticipants(conv, payload);
+  for (const extra of extras) {
+    if (extra.id) realtimeService.sendToUser(String(extra.id), payload);
+    if (extra.mongoId) realtimeService.sendToUser(String(extra.mongoId), payload);
+  }
+  broadcastConversation(conv, extras);
 }
 
 function otherParticipantGroups(conv, viewerUserId, extraViewerIds = []) {
@@ -401,14 +532,41 @@ exports.listContacts = async (req, res) => {
       user_id: { $ne: me },
     };
     if (q) {
-      const rx = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
-      filter.$or = [{ firstName: rx }, { lastName: rx }, { email: rx }, { department: rx }, { role: rx }];
+      const escapeRx = (value) => String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const digits = q.replace(/\D/g, "");
+      const phonePatterns = [];
+      if (digits.length >= 3) {
+        const variants = new Set([digits]);
+        if (digits.startsWith("0")) variants.add(`92${digits.slice(1)}`);
+        if (digits.startsWith("92")) variants.add(`0${digits.slice(2)}`);
+        if (digits.startsWith("0092")) variants.add(digits.slice(4));
+        for (const variant of variants) {
+          phonePatterns.push(variant.split("").map(escapeRx).join("\\D*"));
+        }
+      }
+      const words = q.split(/\s+/).filter(Boolean);
+      const wordClauses = words.map((word) => {
+        const rx = new RegExp(escapeRx(word), "i");
+        const or = [
+          { firstName: rx },
+          { lastName: rx },
+          { email: rx },
+          { department: rx },
+          { role: rx },
+          { phone: rx },
+        ];
+        if (phonePatterns.length) {
+          or.push({ phone: new RegExp(phonePatterns.join("|")) });
+        }
+        return { $or: or };
+      });
+      filter.$and = wordClauses.length ? wordClauses : [{ phone: new RegExp(phonePatterns.join("|")) }];
     }
 
     const users = await User.find(filter)
       .select("user_id email firstName lastName role department phone avatarUrl isActive modules")
       .sort({ firstName: 1, email: 1 })
-      .limit(100)
+      .limit(q ? 200 : 100)
       .lean();
 
     const contacts = users.map((u) => ({
@@ -422,8 +580,8 @@ exports.listContacts = async (req, res) => {
       avatarUrl: u.avatarUrl || "",
     }));
 
-    // Always expose AI bot as a contact
-    contacts.unshift({
+    const botQuery = !q || /ressichem|assistant|\bai\b/i.test(q);
+    if (botQuery) contacts.unshift({
       userId: AI_BOT_USER_ID,
       mongoId: null,
       email: "ai@ressichem.local",
@@ -455,6 +613,7 @@ exports.listConversations = async (req, res) => {
       company_id,
       isActive: true,
       participantUserIds: { $in: meIds },
+      hiddenFor: { $nin: meIds },
     })
       .sort({ "lastMessage.at": -1, updatedAt: -1 })
       .limit(100);
@@ -493,7 +652,10 @@ exports.createOrGetDirect = async (req, res) => {
         participantUserIds: meKey,
         isActive: true,
       });
-      if (!aiConv) {
+      if (aiConv) {
+        aiConv.hiddenFor = (aiConv.hiddenFor || []).filter((id) => !viewerIds(req).includes(String(id)));
+        await aiConv.save();
+      } else {
         aiConv = await ChatConversation.create({
           company_id,
           type: "ai_bot",
@@ -519,7 +681,11 @@ exports.createOrGetDirect = async (req, res) => {
       participantUserIds: { $all: [meKey, otherKey], $size: 2 },
     });
 
-    if (!conv) {
+    if (conv) {
+      const mine = new Set(viewerIds(req));
+      conv.hiddenFor = (conv.hiddenFor || []).filter((id) => !mine.has(String(id)));
+      await conv.save();
+    } else {
       conv = await ChatConversation.create({
         company_id,
         type: "direct",
@@ -580,7 +746,10 @@ exports.createGroup = async (req, res) => {
       return res.status(400).json({ success: false, message: "Group needs at least you and one other user" });
     }
 
-    const participants = users.map(participantFromUser);
+    const participants = users.map((user) => ({
+      ...participantFromUser(user),
+      membership: String(user.user_id || user._id) === meKey ? "admin" : "member",
+    }));
     const participantUserIds = participants.map((p) => p.userId);
     const unreadBy = {};
     for (const id of participantUserIds) unreadBy[id] = 0;
@@ -779,6 +948,7 @@ exports.sendMessage = async (req, res) => {
       const fromUserId = uid ? Number(conv.unreadBy.get(uid) || 0) : 0;
       conv.unreadBy.set(mid, fromUserId);
     }
+    if (conv.hiddenFor?.length) conv.hiddenFor = [];
     await conv.save();
 
     const replyQuotes = await buildReplyQuotes([message]);
@@ -956,6 +1126,43 @@ exports.markRead = async (req, res) => {
 };
 
 /**
+ * PATCH /api/chat/conversations/:id
+ * body: { name?, description? }
+ */
+exports.updateGroup = async (req, res) => {
+  try {
+    const company_id = companyId(req);
+    const conv = await ChatConversation.findOne({ _id: req.params.id, company_id, type: "group", isActive: true });
+    if (!conv) return res.status(404).json({ success: false, message: "Group not found" });
+    if (!isParticipant(conv, req)) return res.status(403).json({ success: false, message: "Not a participant" });
+    if (!isGroupAdmin(conv, req)) {
+      return res.status(403).json({ success: false, message: "Only group admins can edit the group" });
+    }
+    const meUser = await findUserByAnyId(company_id, currentUserId(req));
+    ensureGroupAdmins(conv);
+    const previousName = conv.name;
+    if (req.body?.name !== undefined) {
+      const name = String(req.body.name || "").trim();
+      if (!name) return res.status(400).json({ success: false, message: "Group name is required" });
+      conv.name = name;
+    }
+    if (req.body?.description !== undefined) {
+      conv.description = String(req.body.description || "").trim().slice(0, 200);
+    }
+    const me = primaryViewerId(conv, req);
+    if (conv.name !== previousName) {
+      await announceGroup(conv, meUser, `${displayName(meUser)} changed the group name to "${conv.name}"`);
+    } else {
+      await conv.save();
+      broadcastConversation(conv);
+    }
+    return res.json({ success: true, data: serializeConversation(conv, me) });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message || "Server error" });
+  }
+};
+
+/**
  * POST /api/chat/conversations/:id/members
  * body: { userIds: string[] }
  */
@@ -967,39 +1174,157 @@ exports.addMembers = async (req, res) => {
     if (!isParticipant(conv, req)) {
       return res.status(403).json({ success: false, message: "Not a participant" });
     }
-    const me = primaryViewerId(conv, req);
+    if (!isGroupAdmin(conv, req)) {
+      return res.status(403).json({ success: false, message: "Only group admins can add members" });
+    }
+    const meUser = await findUserByAnyId(company_id, currentUserId(req));
+    ensureGroupAdmins(conv);
 
     const userIds = Array.isArray(req.body?.userIds)
-      ? req.body.userIds.map((id) => String(id).trim()).filter(Boolean)
+      ? [...new Set(req.body.userIds.map((id) => String(id).trim()).filter((id) => id && id !== AI_BOT_USER_ID))]
       : [];
-    if (!userIds.length) return res.status(400).json({ success: false, message: "userIds required" });
+    if (!userIds.length) return res.status(400).json({ success: false, message: "Select at least one person" });
 
+    const objectIds = userIds.filter((id) => /^[a-f\d]{24}$/i.test(id));
     const users = await User.find({
       company_id,
-      user_id: { $in: userIds },
       isActive: { $ne: false },
+      $or: [{ user_id: { $in: userIds } }, ...(objectIds.length ? [{ _id: { $in: objectIds } }] : [])],
     }).lean();
 
-    let added = 0;
+    const addedNames = [];
     for (const u of users) {
-      const uid = String(u.user_id);
-      if ((conv.participantUserIds || []).includes(uid)) continue;
-      conv.participants.push(participantFromUser(u));
-      conv.participantUserIds.push(uid);
+      const uid = String(u.user_id || u._id);
+      if (findParticipant(conv, uid) || (u._id && findParticipant(conv, String(u._id)))) continue;
+      const person = participantFromUser(u);
+      person.membership = "member";
+      conv.participants.push(person);
+      conv.participantUserIds.push(person.userId);
       if (!conv.unreadBy) conv.unreadBy = new Map();
-      conv.unreadBy.set(uid, 0);
-      added += 1;
+      conv.unreadBy.set(person.userId, 0);
+      addedNames.push(person.name);
     }
+    if (!addedNames.length) {
+      return res.status(400).json({ success: false, message: "Those people are already in the group" });
+    }
+    const me = primaryViewerId(conv, req);
+    await announceGroup(conv, meUser, `${displayName(meUser)} added ${addedNames.join(", ")}`);
+    return res.json({ success: true, data: serializeConversation(conv, me), added: addedNames.length });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message || "Server error" });
+  }
+};
+
+/**
+ * DELETE /api/chat/conversations/:id/members/:userId
+ */
+exports.removeMember = async (req, res) => {
+  try {
+    const company_id = companyId(req);
+    const conv = await ChatConversation.findOne({ _id: req.params.id, company_id, type: "group", isActive: true });
+    if (!conv) return res.status(404).json({ success: false, message: "Group not found" });
+    if (!isGroupAdmin(conv, req)) {
+      return res.status(403).json({ success: false, message: "Only group admins can remove members" });
+    }
+    ensureGroupAdmins(conv);
+    const target = findParticipant(conv, req.params.userId);
+    if (!target) return res.status(404).json({ success: false, message: "That person is not in the group" });
+    const me = viewerParticipant(conv, req);
+    if (me && String(me.userId) === String(target.userId)) {
+      return res.status(400).json({ success: false, message: "Use leave group to remove yourself" });
+    }
+    if (target.membership === "admin") {
+      const admins = (conv.participants || []).filter((p) => p.membership === "admin");
+      if (admins.length < 2) {
+        return res.status(400).json({ success: false, message: "Make another admin before removing this one" });
+      }
+    }
+    const meUser = await findUserByAnyId(company_id, currentUserId(req));
+    const removed = { id: String(target.userId), mongoId: target.mongoId ? String(target.mongoId) : "", viewerId: String(target.userId) };
+    const removedName = target.name || "A member";
+    removeParticipant(conv, target);
+    await announceGroup(conv, meUser, `${displayName(meUser)} removed ${removedName}`, [removed]);
+    return res.json({ success: true, data: serializeConversation(conv, primaryViewerId(conv, req)) });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message || "Server error" });
+  }
+};
+
+/**
+ * POST /api/chat/conversations/:id/admins
+ * body: { userId, membership: "admin" | "member" }
+ */
+exports.setGroupAdmin = async (req, res) => {
+  try {
+    const company_id = companyId(req);
+    const conv = await ChatConversation.findOne({ _id: req.params.id, company_id, type: "group", isActive: true });
+    if (!conv) return res.status(404).json({ success: false, message: "Group not found" });
+    if (!isGroupAdmin(conv, req)) {
+      return res.status(403).json({ success: false, message: "Only group admins can change admins" });
+    }
+    ensureGroupAdmins(conv);
+    const membership = req.body?.membership === "admin" ? "admin" : "member";
+    const target = findParticipant(conv, req.body?.userId);
+    if (!target) return res.status(404).json({ success: false, message: "That person is not in the group" });
+    if (membership === "member" && target.membership === "admin") {
+      const admins = (conv.participants || []).filter((p) => p.membership === "admin");
+      if (admins.length < 2) {
+        return res.status(400).json({ success: false, message: "The group needs at least one admin" });
+      }
+    }
+    target.membership = membership;
+    const meUser = await findUserByAnyId(company_id, currentUserId(req));
+    const verb = membership === "admin" ? "made" : "dismissed";
+    const suffix = membership === "admin" ? "an admin" : "as admin";
+    await announceGroup(conv, meUser, `${displayName(meUser)} ${verb} ${target.name || "a member"} ${suffix}`);
+    return res.json({ success: true, data: serializeConversation(conv, primaryViewerId(conv, req)) });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message || "Server error" });
+  }
+};
+
+/**
+ * POST /api/chat/conversations/:id/leave
+ */
+exports.leaveGroup = async (req, res) => {
+  try {
+    const company_id = companyId(req);
+    const conv = await ChatConversation.findOne({ _id: req.params.id, company_id, type: "group", isActive: true });
+    if (!conv) return res.status(404).json({ success: false, message: "Group not found" });
+    const mePart = viewerParticipant(conv, req);
+    if (!mePart) return res.status(403).json({ success: false, message: "Not a participant" });
+    ensureGroupAdmins(conv);
+    const meUser = await findUserByAnyId(company_id, currentUserId(req));
+    const leaving = { id: String(mePart.userId), mongoId: mePart.mongoId ? String(mePart.mongoId) : "", viewerId: String(mePart.userId) };
+    removeParticipant(conv, mePart);
+    const promoted = promoteIfNoAdmin(conv);
+    if (!conv.participants.length) conv.isActive = false;
+    let text = `${displayName(meUser)} left`;
+    if (promoted) text += `. ${promoted.name || "A member"} is now an admin`;
+    await announceGroup(conv, meUser, text, [leaving]);
+    return res.json({ success: true });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message || "Server error" });
+  }
+};
+
+/**
+ * DELETE /api/chat/conversations/:id
+ * Hides the chat for the current person. The other person keeps it.
+ */
+exports.deleteConversation = async (req, res) => {
+  try {
+    const company_id = companyId(req);
+    const conv = await ChatConversation.findOne({ _id: req.params.id, company_id, isActive: true });
+    if (!conv) return res.status(404).json({ success: false, message: "Chat not found" });
+    if (!isParticipant(conv, req)) {
+      return res.status(403).json({ success: false, message: "Not a participant" });
+    }
+    const mine = viewerIds(req);
+    const hidden = new Set([...(conv.hiddenFor || []).map(String), ...mine]);
+    conv.hiddenFor = [...hidden];
     await conv.save();
-
-    if (added) {
-      emitToParticipants(conv, {
-        type: "chat_conversation_updated",
-        conversation: serializeConversation(conv, me),
-      });
-    }
-
-    return res.json({ success: true, data: serializeConversation(conv, me), added });
+    return res.json({ success: true });
   } catch (err) {
     return res.status(500).json({ success: false, message: err.message || "Server error" });
   }

@@ -7,6 +7,7 @@ const participantSchema = new mongoose.Schema(
     email: { type: String, default: "" },
     name: { type: String, default: "" },
     role: { type: String, default: "" },
+    membership: { type: String, enum: ["admin", "member"], default: "member" },
     joinedAt: { type: Date, default: Date.now },
   },
   { _id: false }
@@ -38,6 +39,7 @@ const chatConversationSchema = new mongoose.Schema(
       of: Number,
       default: {},
     },
+    hiddenFor: { type: [String], default: [] },
     isActive: { type: Boolean, default: true },
   },
   { timestamps: true }

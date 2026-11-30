@@ -21,9 +21,11 @@ export type ChatConversation = {
   description?: string;
   participants: {
     userId: string;
+    mongoId?: string | null;
     name?: string;
     email?: string;
     role?: string;
+    membership?: "admin" | "member";
   }[];
   participantUserIds: string[];
   lastMessage?: {
@@ -32,6 +34,8 @@ export type ChatConversation = {
     senderName?: string;
     at?: string;
   } | null;
+  createdBy?: string;
+  removed?: boolean;
   unreadCount?: number;
   updatedAt?: string;
   createdAt?: string;
@@ -189,4 +193,33 @@ export const chatApi = {
       `/api/chat/conversations/${conversationId}/read`,
       { method: "POST", body: JSON.stringify({}) }
     ),
+  updateGroup: (conversationId: string, body: { name?: string; description?: string }) =>
+    request<{ success: boolean; data: ChatConversation }>(`/api/chat/conversations/${conversationId}`, {
+      method: "PATCH",
+      body: JSON.stringify(body),
+    }),
+  addMembers: (conversationId: string, userIds: string[]) =>
+    request<{ success: boolean; data: ChatConversation }>(`/api/chat/conversations/${conversationId}/members`, {
+      method: "POST",
+      body: JSON.stringify({ userIds }),
+    }),
+  removeMember: (conversationId: string, userId: string) =>
+    request<{ success: boolean; data: ChatConversation }>(
+      `/api/chat/conversations/${conversationId}/members/${encodeURIComponent(userId)}`,
+      { method: "DELETE" }
+    ),
+  setGroupAdmin: (conversationId: string, userId: string, membership: "admin" | "member") =>
+    request<{ success: boolean; data: ChatConversation }>(`/api/chat/conversations/${conversationId}/admins`, {
+      method: "POST",
+      body: JSON.stringify({ userId, membership }),
+    }),
+  leaveGroup: (conversationId: string) =>
+    request<{ success: boolean }>(`/api/chat/conversations/${conversationId}/leave`, {
+      method: "POST",
+      body: JSON.stringify({}),
+    }),
+  deleteConversation: (conversationId: string) =>
+    request<{ success: boolean }>(`/api/chat/conversations/${conversationId}`, {
+      method: "DELETE",
+    }),
 };
