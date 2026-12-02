@@ -38,6 +38,8 @@ const upload = multer({
       mime.includes("msword") ||
       mime.includes("excel") ||
       mime.includes("spreadsheet") ||
+      mime.includes("powerpoint") ||
+      mime.includes("presentation") ||
       mime === "text/plain" ||
       mime === "application/zip" ||
       mime === "application/x-zip-compressed";

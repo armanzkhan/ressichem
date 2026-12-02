@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { ThemeToggleSwitch } from "@/components/Layouts/header/theme-toggle";
+import StaffChatLogin from "@/components/Auth/StaffChatLogin";
 
 export const metadata: Metadata = {
   title: "Sign in",
@@ -28,7 +29,9 @@ export default function SignIn() {
                     <Image src="/images/logo/logo.png" alt="Ressichem" width={220} height={60} className="h-14 w-auto sm:h-16" priority />
                   </div>
                   <h2 className="text-2xl font-bold text-blue-950 dark:text-white sm:text-3xl">Choose a system</h2>
-                  <p className="mt-2 text-sm text-blue-800 dark:text-blue-200">Sign in to QC, Procurement, or Production.</p>
+                  <p className="mt-2 text-sm text-blue-800 dark:text-blue-200">
+                    QC, Procurement, and Production are for those teams. Everyone else uses Staff chat.
+                  </p>
                 </div>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <Link
@@ -62,6 +65,7 @@ export default function SignIn() {
                     Production Hub Login
                   </Link>
                 </div>
+                <StaffChatLogin />
                 <div className="mt-6 flex justify-center">
                   <div className="inline-flex items-center gap-1 sm:gap-2 px-2 sm:px-3 py-1 rounded-full bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800">
                     <svg className="w-3 h-3 text-blue-600 dark:text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">

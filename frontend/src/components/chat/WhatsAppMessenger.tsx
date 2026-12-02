@@ -123,6 +123,37 @@ function mediaUrl(path?: string) {
   return `${base}${path.startsWith("/") ? path : `/${path}`}`;
 }
 
+type FilePreview = {
+  url: string;
+  name: string;
+  mime: string;
+  kind: string;
+};
+
+function previewMode(file: FilePreview): "image" | "pdf" | "file" {
+  const mime = file.mime.toLowerCase();
+  const name = file.name.toLowerCase();
+  if (file.kind === "image" || mime.startsWith("image/") || /\.(png|jpe?g|gif|webp|bmp)$/.test(name)) {
+    return "image";
+  }
+  if (mime === "application/pdf" || name.endsWith(".pdf")) return "pdf";
+  return "file";
+}
+
+async function saveAttachment(url: string, name: string) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error("Could not open this file");
+  const blob = await res.blob();
+  const objectUrl = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = objectUrl;
+  link.download = name || "file";
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+}
+
 function classifyFile(file: File): PendingAttach["kind"] {
   const mime = (file.type || "").toLowerCase();
   if (mime.startsWith("image/")) return "image";
@@ -183,7 +214,35 @@ export default function WhatsAppMessenger() {
   const [chatMenu, setChatMenu] = useState(false);
   const [pendingAttach, setPendingAttach] = useState<PendingAttach | null>(null);
   const [recording, setRecording] = useState(false);
-  const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
+  const [preview, setPreview] = useState<FilePreview | null>(null);
+  const [previewError, setPreviewError] = useState("");
+  const [downloadState, setDownloadState] = useState<Record<string, "saving" | "saved" | "failed">>({});
+  const downloadFile = useCallback(async (url: string, name: string) => {
+    if (!url) return;
+    setDownloadState((current) => ({ ...current, [url]: "saving" }));
+    try {
+      await saveAttachment(url, name);
+      setDownloadState((current) => ({ ...current, [url]: "saved" }));
+    } catch {
+      setDownloadState((current) => ({ ...current, [url]: "failed" }));
+    }
+  }, []);
+  useEffect(() => {
+    if (!preview?.url) return;
+    let cancel = false;
+    setPreviewError("");
+    fetch(preview.url, { method: "HEAD" })
+      .then((res) => {
+        if (cancel || res.ok) return;
+        setPreviewError("This file is no longer on the server, so it cannot be opened.");
+      })
+      .catch(() => {
+        if (!cancel) setPreviewError("This file could not be opened.");
+      });
+    return () => {
+      cancel = true;
+    };
+  }, [preview]);
   const bottomRef = useRef<HTMLDivElement>(null);
   const callRef = useRef<VoiceCallHandle>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -1443,18 +1502,44 @@ export default function WhatsAppMessenger() {
                             </div>
                           ) : null}
                           {m.attachment?.url && (m.attachment.kind === "image" || m.messageType === "image") ? (
-                            <button
-                              type="button"
-                              className="block mb-1 overflow-hidden rounded-md max-w-full"
-                              onClick={() => setLightboxUrl(mediaUrl(m.attachment?.url))}
-                            >
-                              {/* eslint-disable-next-line @next/next/no-img-element */}
-                              <img
-                                src={mediaUrl(m.attachment.url)}
-                                alt={m.attachment.name || "Photo"}
-                                className="max-h-56 w-full object-cover rounded-md"
-                              />
-                            </button>
+                            <div className="relative mb-1">
+                              <button
+                                type="button"
+                                className="block overflow-hidden rounded-md max-w-full"
+                                onClick={() => {
+                                  setPreviewError("");
+                                  setPreview({
+                                    url: mediaUrl(m.attachment?.url),
+                                    name: m.attachment?.name || "Photo",
+                                    mime: m.attachment?.mimeType || "image/*",
+                                    kind: "image",
+                                  });
+                                }}
+                              >
+                                {/* eslint-disable-next-line @next/next/no-img-element */}
+                                <img
+                                  src={mediaUrl(m.attachment.url)}
+                                  alt={m.attachment.name || "Photo"}
+                                  className="max-h-56 w-full object-cover rounded-md"
+                                />
+                              </button>
+                              <button
+                                type="button"
+                                title="Download"
+                                aria-label={`Download ${m.attachment.name || "photo"}`}
+                                disabled={downloadState[mediaUrl(m.attachment.url)] === "saving"}
+                                onClick={() =>
+                                  void downloadFile(mediaUrl(m.attachment?.url), m.attachment?.name || "photo")
+                                }
+                                className="absolute bottom-2 right-2 flex h-8 w-8 items-center justify-center rounded-full bg-black/60 text-white hover:bg-black/80"
+                              >
+                                {downloadState[mediaUrl(m.attachment.url)] === "saved" ? (
+                                  <Check className="h-4 w-4" />
+                                ) : (
+                                  <Download className="h-4 w-4" />
+                                )}
+                              </button>
+                            </div>
                           ) : null}
                           {m.attachment?.url && (m.attachment.kind === "video" || m.messageType === "video") ? (
                             <video
@@ -1468,21 +1553,51 @@ export default function WhatsAppMessenger() {
                           ) : null}
                           {m.attachment?.url &&
                           (m.attachment.kind === "document" || m.messageType === "document") ? (
-                            <a
-                              href={mediaUrl(m.attachment.url)}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="mb-1 flex items-center gap-2 rounded-md bg-black/20 px-2 py-2 text-sm hover:bg-black/30"
-                            >
-                              <FileText className="h-5 w-5 shrink-0 text-emerald-300" />
-                              <span className="min-w-0 flex-1">
-                                <span className="block truncate font-medium">{m.attachment.name || "Document"}</span>
-                                <span className="text-[10px] text-slate-300">
-                                  {formatBytes(m.attachment.size)}
+                            <div className="mb-1 flex items-center gap-2 rounded-md bg-black/20 px-2 py-2 text-sm">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setPreviewError("");
+                                  setPreview({
+                                    url: mediaUrl(m.attachment?.url),
+                                    name: m.attachment?.name || "Document",
+                                    mime: m.attachment?.mimeType || "",
+                                    kind: "document",
+                                  });
+                                }}
+                                className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                              >
+                                <FileText className="h-5 w-5 shrink-0 text-emerald-300" />
+                                <span className="min-w-0 flex-1">
+                                  <span className="block truncate font-medium">{m.attachment.name || "Document"}</span>
+                                  <span className="text-[10px] text-slate-300">
+                                    {downloadState[mediaUrl(m.attachment.url)] === "saving"
+                                      ? "Downloading…"
+                                      : downloadState[mediaUrl(m.attachment.url)] === "saved"
+                                        ? "Downloaded"
+                                        : downloadState[mediaUrl(m.attachment.url)] === "failed"
+                                          ? "Download failed"
+                                          : formatBytes(m.attachment.size)}
+                                  </span>
                                 </span>
-                              </span>
-                              <Download className="h-4 w-4 shrink-0 opacity-80" />
-                            </a>
+                              </button>
+                              <button
+                                type="button"
+                                title="Download"
+                                aria-label={`Download ${m.attachment.name || "file"}`}
+                                disabled={downloadState[mediaUrl(m.attachment.url)] === "saving"}
+                                onClick={() =>
+                                  void downloadFile(mediaUrl(m.attachment?.url), m.attachment?.name || "file")
+                                }
+                                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-black/30 hover:bg-black/50"
+                              >
+                                {downloadState[mediaUrl(m.attachment.url)] === "saved" ? (
+                                  <Check className="h-4 w-4" />
+                                ) : (
+                                  <Download className="h-4 w-4" />
+                                )}
+                              </button>
+                            </div>
                           ) : null}
                           {(() => {
                             const hideAutoCaption =
@@ -1525,7 +1640,7 @@ export default function WhatsAppMessenger() {
                   ref={docInputRef}
                   type="file"
                   className="pointer-events-none absolute h-px w-px opacity-0"
-                  accept=".pdf,.doc,.docx,.xls,.xlsx,.txt,.zip,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                  accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.zip,application/pdf,application/msword,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.presentationml.presentation"
                   onChange={(e) => {
                     pickFile(e.target.files?.[0]);
                     e.target.value = "";
@@ -1779,25 +1894,78 @@ export default function WhatsAppMessenger() {
         </div>
       ) : null}
 
-      {lightboxUrl ? (
+      {preview ? (
         <div
-          className="fixed inset-0 z-[60] bg-black/90 flex items-center justify-center p-4"
-          onClick={() => setLightboxUrl(null)}
+          className="fixed inset-0 z-[100] bg-black/90 flex items-center justify-center p-4"
+          onClick={() => setPreview(null)}
         >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={lightboxUrl}
-            alt="Full size"
-            className="max-h-full max-w-full object-contain"
+          <div
+            className="relative flex h-[min(90vh,52rem)] w-[min(100%,64rem)] flex-col overflow-hidden rounded-xl bg-[#111b21]"
             onClick={(e) => e.stopPropagation()}
-          />
-          <button
-            type="button"
-            className="absolute top-4 right-4 p-2 rounded-full bg-white/10 text-white"
-            onClick={() => setLightboxUrl(null)}
           >
-            <X className="h-6 w-6" />
-          </button>
+            <div className="flex items-center gap-3 border-b border-white/10 px-4 py-3">
+              <p className="min-w-0 flex-1 truncate text-sm font-medium text-white">{preview.name}</p>
+              <a
+                href={preview.url}
+                target="_blank"
+                rel="noreferrer"
+                className="rounded-full px-3 py-1.5 text-xs font-medium text-emerald-300 hover:bg-white/10"
+              >
+                Open
+              </a>
+              <button
+                type="button"
+                className="rounded-full px-3 py-1.5 text-xs font-medium text-white hover:bg-white/10"
+                disabled={downloadState[preview.url] === "saving"}
+                onClick={() => void downloadFile(preview.url, preview.name)}
+              >
+                {downloadState[preview.url] === "saving"
+                  ? "Downloading…"
+                  : downloadState[preview.url] === "saved"
+                    ? "Downloaded"
+                    : downloadState[preview.url] === "failed"
+                      ? "Download failed"
+                      : "Download"}
+              </button>
+              <button
+                type="button"
+                className="p-2 rounded-full bg-white/10 text-white"
+                onClick={() => setPreview(null)}
+                aria-label="Close"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            {previewError ? <p className="px-4 py-2 text-sm text-red-300">{previewError}</p> : null}
+            <div className="min-h-0 flex-1 bg-black">
+              {previewError ? null : previewMode(preview) === "image" ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={preview.url}
+                  alt={preview.name}
+                  className="h-full w-full object-contain"
+                  onError={() => setPreviewError("This file is no longer on the server, so it cannot be opened.")}
+                />
+              ) : previewMode(preview) === "pdf" ? (
+                <iframe title={preview.name} src={preview.url} className="h-full w-full bg-white" />
+              ) : (
+                <div className="flex h-full flex-col items-center justify-center gap-4 px-6 text-center text-slate-200">
+                  <FileText className="h-14 w-14 text-emerald-300" />
+                  <p className="max-w-md text-sm">
+                    Word, PowerPoint, and Excel files open in the app on this computer. Download the file, or use Open.
+                  </p>
+                  <a
+                    href={preview.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="rounded-full bg-[#25D366] px-5 py-2 text-sm font-semibold text-[#111]"
+                  >
+                    Open {preview.name}
+                  </a>
+                </div>
+              )}
+            </div>
+          </div>
         </div>
       ) : null}
     </>
