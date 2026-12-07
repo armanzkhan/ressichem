@@ -6,6 +6,16 @@
 
 const DEFAULT_BACKEND_PORT = "5000";
 
+/** Live droplet: frontend :3001, API :5002. Local dev stays on port 5000. */
+const DEPLOYED_BACKEND_BY_HOST: Record<string, string> = {
+  "167.172.196.0": "http://167.172.196.0:5002",
+};
+
+function deployedBackendUrl(hostname?: string | null): string | null {
+  if (!hostname) return null;
+  return DEPLOYED_BACKEND_BY_HOST[hostname] || null;
+}
+
 function parseUrlHostname(url: string): string | null {
   try {
     return new URL(url).hostname;
@@ -100,6 +110,11 @@ function matchPageProtocol(url: string): string {
 }
 
 export function getBackendUrl(): string {
+  if (typeof window !== "undefined") {
+    const deployed = deployedBackendUrl(window.location.hostname);
+    if (deployed) return matchPageProtocol(deployed);
+  }
+
   const envUrl = envBackendUrl();
   if (envUrl) {
     if (typeof window !== "undefined") {
@@ -140,8 +155,11 @@ export function getBackendUrl(): string {
 
 /** Resolve backend URL for Next.js API routes (uses request Host when env points at localhost). */
 export function getBackendUrlFromRequestHost(hostHeader?: string | null): string {
-  const envUrl = envBackendUrl();
   const hostname = hostHeader?.split(":")[0];
+  const deployed = deployedBackendUrl(hostname);
+  if (deployed) return deployed;
+
+  const envUrl = envBackendUrl();
   if (hostname && !isLoopbackHost(hostname)) {
     if (!envUrl || isLoopbackHost(parseUrlHostname(envUrl) || "")) {
       return `http://${hostname}:${DEFAULT_BACKEND_PORT}`;

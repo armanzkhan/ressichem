@@ -177,6 +177,9 @@ app.get("/api/health/test", (req, res) =>
   res.json({ status: "ok", route: "/api/health/test", time: new Date().toISOString() })
 );
 
+// Voice-agent reports. Mounted before the database gate so /api/v1/status can answer when MongoDB is down.
+app.use("/", require("./routes/voiceReports"));
+
 // Block data APIs until MongoDB is ready (avoids 10s buffering timeouts).
 app.use("/api", requireDatabase);
 
