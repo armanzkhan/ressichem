@@ -205,7 +205,7 @@ function escapeRegex(value) {
 
 const orderValue = { $ifNull: ["$finalTotal", "$total"] };
 
-router.use(requireAgent);
+router.use("/api/v1", requireAgent);
 
 router.get("/api/v1/status", (req, res) => {
   const connected = mongoose.connection.readyState === 1;
