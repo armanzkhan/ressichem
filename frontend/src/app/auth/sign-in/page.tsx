@@ -30,7 +30,7 @@ export default function SignIn() {
                   </div>
                   <h2 className="text-2xl font-bold text-blue-950 dark:text-white sm:text-3xl">Choose a system</h2>
                   <p className="mt-2 text-sm text-blue-800 dark:text-blue-200">
-                    QC, Procurement, and Production are for those teams. Everyone else uses Staff chat.
+                    QC, Procurement, Production, and HR are for those teams. Everyone else uses Staff chat.
                   </p>
                 </div>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -63,6 +63,12 @@ export default function SignIn() {
                     className="inline-flex items-center justify-center rounded-xl bg-blue-900 px-4 py-4 text-sm font-semibold text-white shadow-lg shadow-blue-900/25 transition-all duration-200 hover:-translate-y-0.5 hover:bg-blue-800 hover:shadow-xl"
                   >
                     Production Hub Login
+                  </Link>
+                  <Link
+                    href="/hr/login"
+                    className="inline-flex items-center justify-center rounded-xl bg-blue-900 px-4 py-4 text-sm font-semibold text-white shadow-lg shadow-blue-900/25 transition-all duration-200 hover:-translate-y-0.5 hover:bg-blue-800 hover:shadow-xl sm:col-span-2"
+                  >
+                    HR System Login
                   </Link>
                 </div>
                 <StaffChatLogin />

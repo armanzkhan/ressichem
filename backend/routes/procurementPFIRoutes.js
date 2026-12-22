@@ -57,6 +57,7 @@ router.post(
   ctrl.uploadReceived
 );
 router.get("/:id/print", permissionMiddleware(["procurement.pfi.read"]), ctrl.print);
+router.get("/:id/pdf", permissionMiddleware(["procurement.pfi.read"]), ctrl.downloadPdf);
 router.get("/:id", permissionMiddleware(["procurement.pfi.read"]), ctrl.getById);
 router.post("/", permissionMiddleware(["procurement.pfi.create"]), ctrl.create);
 router.put("/:id", permissionMiddleware(["procurement.pfi.update"]), ctrl.update);

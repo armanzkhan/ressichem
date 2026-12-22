@@ -64,6 +64,8 @@ mongodb-backup/
 backend/exports/
 backend/connection-verification-results.json
 backend/uploads/
+backend/data/wa-auth/
+backend/backups/
 
 # Local HTTPS certs (mic / getUserMedia on LAN)
 certs/

@@ -20,11 +20,11 @@ export const ZRS_MATERIALS: ZrsMaterial[] = [
   },
   {
     "name": "ACTICIDE HF",
-    "code": "RML-2000092"
+    "code": "RML-2000092 / ADT-2023"
   },
   {
     "name": "ACTICIDE SPX",
-    "code": "RML-2000046"
+    "code": "RML-2000046 / ADT-2013"
   },
   {
     "name": "AEP",
@@ -48,7 +48,7 @@ export const ZRS_MATERIALS: ZrsMaterial[] = [
   },
   {
     "name": "ANTI EFLORESCENCE AGENT",
-    "code": "RML-2000178"
+    "code": "RML-2000178 / ADT-2578"
   },
   {
     "name": "AVAIBLE",
@@ -56,7 +56,7 @@ export const ZRS_MATERIALS: ZrsMaterial[] = [
   },
   {
     "name": "AXILAT SA 502",
-    "code": "RML-2000139"
+    "code": "RML-2000139 / ADT-2558"
   },
   {
     "name": "BARIUM SULPHATE (WHITE)",
@@ -64,19 +64,19 @@ export const ZRS_MATERIALS: ZrsMaterial[] = [
   },
   {
     "name": "BATF 320A-1",
-    "code": "RML-2000207"
+    "code": "RML-2000207 / BATF 320A-1"
   },
   {
     "name": "BATF-6130",
-    "code": "RML-2000233"
+    "code": "RML-2000233 / BATF-6130"
   },
   {
     "name": "BATF-7571",
-    "code": "RML-2000208"
+    "code": "RML-2000208 / BATF-7571"
   },
   {
     "name": "BATF-792",
-    "code": "RML-2000206"
+    "code": "RML-2000206 / BATF-792"
   },
   {
     "name": "BAXXADOUR EC 201",
@@ -112,19 +112,19 @@ export const ZRS_MATERIALS: ZrsMaterial[] = [
   },
   {
     "name": "BOS 2109 SA",
-    "code": "RML-2000243"
+    "code": "RML-2000243 / BOS 2109 SA"
   },
   {
     "name": "BOS 3020 P ( PCE-SR )",
-    "code": "RML-2000245"
+    "code": "RML-2000245 / BOS 3020 P ( PCE-SR )"
   },
   {
     "name": "BOS 491 P ( PCE-WR )",
-    "code": "RML-2000244"
+    "code": "RML-2000244 / BOS 491 P ( PCE-WR )"
   },
   {
     "name": "BOS SBR 5873",
-    "code": "RML-2000242"
+    "code": "RML-2000242 / BOS SBR 5873"
   },
   {
     "name": "BRB SILOEN MXP5",
@@ -152,7 +152,7 @@ export const ZRS_MATERIALS: ZrsMaterial[] = [
   },
   {
     "name": "CALCIUM CARBONATE 100-200 MESH",
-    "code": "RML-2000050"
+    "code": "RML-2000050 / AGR-325"
   },
   {
     "name": "CALCIUM CARBONATE 1000 MESH",
@@ -160,7 +160,7 @@ export const ZRS_MATERIALS: ZrsMaterial[] = [
   },
   {
     "name": "CALCIUM CARBONATE 400 MESH",
-    "code": "RML-2000051"
+    "code": "RML-2000051 / AGR-326"
   },
   {
     "name": "CALCIUM FORMATE 98%",
@@ -176,7 +176,7 @@ export const ZRS_MATERIALS: ZrsMaterial[] = [
   },
   {
     "name": "CALCIUM STEARATE",
-    "code": "RML-2000148"
+    "code": "RML-2000148 / ADT-2561"
   },
   {
     "name": "CARDANOL",
@@ -188,7 +188,7 @@ export const ZRS_MATERIALS: ZrsMaterial[] = [
   },
   {
     "name": "CAS EXPENSIVE AGENT ( KC656 )",
-    "code": "RML-2000192"
+    "code": "RML-2000192 / ADT-2584"
   },
   {
     "name": "Caustic Soda",
@@ -196,7 +196,7 @@ export const ZRS_MATERIALS: ZrsMaterial[] = [
   },
   {
     "name": "CELLILOSE EHTER ( KC400 )",
-    "code": "RML-2000177"
+    "code": "RML-2000177 / ADT-2577"
   },
   {
     "name": "CG 0602",
@@ -232,7 +232,7 @@ export const ZRS_MATERIALS: ZrsMaterial[] = [
   },
   {
     "name": "COATED CALCIUM CARBONATE",
-    "code": "RML-2000143"
+    "code": "RML-2000143 / ADT-2560"
   },
   {
     "name": "COPPER CHLORIDE DIHYDRATE",
@@ -272,7 +272,7 @@ export const ZRS_MATERIALS: ZrsMaterial[] = [
   },
   {
     "name": "DEFORMER ( KC650F )",
-    "code": "RML-2000176"
+    "code": "RML-2000176 / ADT-2576"
   },
   {
     "name": "DI BUTYL PHTHALATE (D.B.P)",
@@ -368,7 +368,7 @@ export const ZRS_MATERIALS: ZrsMaterial[] = [
   },
   {
     "name": "EPS BEADS",
-    "code": "RML-2000043"
+    "code": "RML-2000043 / AGR-322"
   },
   {
     "name": "ETHYL CELLOSOLVE",
@@ -380,7 +380,7 @@ export const ZRS_MATERIALS: ZrsMaterial[] = [
   },
   {
     "name": "EXPENDED POLYSTYRENE",
-    "code": "RML-2000069"
+    "code": "RML-2000069 / AGR-337"
   },
   {
     "name": "EXTREEM BOOSTER",
@@ -404,7 +404,7 @@ export const ZRS_MATERIALS: ZrsMaterial[] = [
   },
   {
     "name": "FOAMING AGENT",
-    "code": "RML-2000047"
+    "code": "RML-2000047 / ADT-2014"
   },
   {
     "name": "FORMALINE",
@@ -412,7 +412,7 @@ export const ZRS_MATERIALS: ZrsMaterial[] = [
   },
   {
     "name": "GLYCERIN",
-    "code": "RML-2000190"
+    "code": "RML-2000190 / DLT-668"
   },
   {
     "name": "GLYCIDYL ETHER",
@@ -424,11 +424,11 @@ export const ZRS_MATERIALS: ZrsMaterial[] = [
   },
   {
     "name": "GOLDEN RAKWALL",
-    "code": "RML-2000066"
+    "code": "RML-2000066 / AGR-334"
   },
   {
     "name": "GOLDEN YELLOW",
-    "code": "RML-2000006"
+    "code": "RML-2000006 / PGM-80202"
   },
   {
     "name": "GREEN MP Special Iron oxide",
@@ -436,7 +436,7 @@ export const ZRS_MATERIALS: ZrsMaterial[] = [
   },
   {
     "name": "GREY CEMENT",
-    "code": "RML-2000173"
+    "code": "RML-2000173 / AGR-392"
   },
   {
     "name": "GYPSUM",
@@ -460,7 +460,7 @@ export const ZRS_MATERIALS: ZrsMaterial[] = [
   },
   {
     "name": "HIGH ALUMINIA",
-    "code": "RML-2000183"
+    "code": "RML-2000183 / AGR-394"
   },
   {
     "name": "HIGH RANGE WATER REDUCER",
@@ -468,19 +468,19 @@ export const ZRS_MATERIALS: ZrsMaterial[] = [
   },
   {
     "name": "HIS 6200H",
-    "code": "RML-2000180"
+    "code": "RML-2000180 / ADT-2580"
   },
   {
     "name": "HIS DF 406",
-    "code": "RML-2000182"
+    "code": "RML-2000182 / ADT-2582"
   },
   {
     "name": "HIS PCE 1021",
-    "code": "RML-2000187"
+    "code": "RML-2000187 / ADT-2583"
   },
   {
     "name": "HPMC",
-    "code": "RML-2000115"
+    "code": "RML-2000115 / ADT-2552"
   },
   {
     "name": "HY-12D (DODECYL PHENOL)",
@@ -488,7 +488,7 @@ export const ZRS_MATERIALS: ZrsMaterial[] = [
   },
   {
     "name": "HYDRATED LIME",
-    "code": "RML-2000044"
+    "code": "RML-2000044 / AGR-323"
   },
   {
     "name": "HYDROCHLORIC ACID / MURATIC ACID",
@@ -500,55 +500,55 @@ export const ZRS_MATERIALS: ZrsMaterial[] = [
   },
   {
     "name": "HYSEAL CONCENTRATE",
-    "code": "RML-2000023"
+    "code": "RML-2000023 / ACR-502"
   },
   {
     "name": "IMPREGNATING AGENT SO (LO-N)",
-    "code": "RML-2000022"
+    "code": "RML-2000022 / ACR-501"
   },
   {
     "name": "IRON OXIDE BLACK",
-    "code": "RML-2000007"
+    "code": "RML-2000007 / PGM-80301"
   },
   {
     "name": "IRON OXIDE BLUE (LOCAL)",
-    "code": "RML-2000038"
+    "code": "RML-2000038 / PGM-80802"
   },
   {
     "name": "IRON OXIDE BLUE U-08",
-    "code": "RML-2000174"
+    "code": "RML-2000174 / PGM-80801"
   },
   {
     "name": "IRON OXIDE BROWN",
-    "code": "RML-2000029"
+    "code": "RML-2000029 / PGM-80401"
   },
   {
     "name": "IRON OXIDE GREEN S-5605",
-    "code": "RML-2000040"
+    "code": "RML-2000040 / PGM-80601"
   },
   {
     "name": "IRON OXIDE ORANGE S-4960",
-    "code": "RML-2000039"
+    "code": "RML-2000039 / PGM-80501"
   },
   {
     "name": "IRON OXIDE RED S 120",
-    "code": "RML-2000053"
+    "code": "RML-2000053 / PGM-80702"
   },
   {
     "name": "IRON OXIDE RED S-110",
-    "code": "RML-2000052"
+    "code": "RML-2000052 / PGM-80701"
   },
   {
     "name": "IRON OXIDE RED S-130",
-    "code": "RML-2000054"
+    "code": "RML-2000054 / PGM-80703"
   },
   {
     "name": "IRON OXIDE RED S-190",
-    "code": "RML-2000055"
+    "code": "RML-2000055 / PGM-80704"
   },
   {
     "name": "IRON OXIDE YELLOW S-920",
-    "code": "RML-2000005"
+    "code": "RML-2000005 / PGM-80201"
   },
   {
     "name": "IRON POWDER",
@@ -576,27 +576,27 @@ export const ZRS_MATERIALS: ZrsMaterial[] = [
   },
   {
     "name": "KC 400",
-    "code": "RML-2000138"
+    "code": "RML-2000138 / ADT-2557"
   },
   {
     "name": "KC 650F",
-    "code": "RML-2000136"
+    "code": "RML-2000136 / ADT-2555"
   },
   {
     "name": "KC 656",
-    "code": "RML-2000137"
+    "code": "RML-2000137 / ADT-2556"
   },
   {
     "name": "KC1802B",
-    "code": "RML-2000130"
+    "code": "RML-2000130 / ADT-2554"
   },
   {
     "name": "KLAY",
-    "code": "RML-2000045"
+    "code": "RML-2000045 / AGR-324"
   },
   {
     "name": "KR-40",
-    "code": "RML-2000104"
+    "code": "RML-2000104 / ACR-507"
   },
   {
     "name": "LEMON YELLOW Special Iron oxide",
@@ -640,11 +640,11 @@ export const ZRS_MATERIALS: ZrsMaterial[] = [
   },
   {
     "name": "MARBLE POWDER",
-    "code": "RML-2000024"
+    "code": "RML-2000024 / AGR-310"
   },
   {
     "name": "Marble powder Zero Dana (2/4MM)",
-    "code": "RML-2000217"
+    "code": "RML-2000217 / AGR-310"
   },
   {
     "name": "MECA",
@@ -652,7 +652,7 @@ export const ZRS_MATERIALS: ZrsMaterial[] = [
   },
   {
     "name": "MELAMINE",
-    "code": "RML-2000140"
+    "code": "RML-2000140 / ADT-2559"
   },
   {
     "name": "MELLAPLAST",
@@ -672,7 +672,7 @@ export const ZRS_MATERIALS: ZrsMaterial[] = [
   },
   {
     "name": "METOXSIL 200 (AEROSIL)",
-    "code": "RML-2000152"
+    "code": "RML-2000152 / ADT-2565"
   },
   {
     "name": "MIBK",
@@ -688,7 +688,7 @@ export const ZRS_MATERIALS: ZrsMaterial[] = [
   },
   {
     "name": "Movelit CS-2K",
-    "code": "RML-2000234"
+    "code": "RML-2000234 / Movelit CS-2K"
   },
   {
     "name": "MSP N HYDERATE SOLUTION",
@@ -700,7 +700,7 @@ export const ZRS_MATERIALS: ZrsMaterial[] = [
   },
   {
     "name": "N-BUTANOL",
-    "code": "RML-2000189"
+    "code": "RML-2000189 / DLT-667"
   },
   {
     "name": "NIKEL CHLORIDE",
@@ -752,7 +752,7 @@ export const ZRS_MATERIALS: ZrsMaterial[] = [
   },
   {
     "name": "PCE ( KC1802B )",
-    "code": "RML-2000175"
+    "code": "RML-2000175 / ADT-2575"
   },
   {
     "name": "PD-20",
@@ -804,7 +804,7 @@ export const ZRS_MATERIALS: ZrsMaterial[] = [
   },
   {
     "name": "PERLITE",
-    "code": "RML-2000037"
+    "code": "RML-2000037 / AGR-318"
   },
   {
     "name": "PHENOL",
@@ -864,11 +864,11 @@ export const ZRS_MATERIALS: ZrsMaterial[] = [
   },
   {
     "name": "QUARTZ POWDER 1000 MESH",
-    "code": "RML-2000027"
+    "code": "RML-2000027 / AGR-317"
   },
   {
     "name": "QUARTZ POWDER 200 MESH",
-    "code": "RML-2000026"
+    "code": "RML-2000026 / AGR-316"
   },
   {
     "name": "R-2020",
@@ -884,7 +884,7 @@ export const ZRS_MATERIALS: ZrsMaterial[] = [
   },
   {
     "name": "RDP",
-    "code": "RML-2000171"
+    "code": "RML-2000171 / ADT-2573"
   },
   {
     "name": "REACTSURF 0092",
@@ -900,7 +900,7 @@ export const ZRS_MATERIALS: ZrsMaterial[] = [
   },
   {
     "name": "RED SILICA SAND",
-    "code": "RML-2000008"
+    "code": "RML-2000008 / AGR-301"
   },
   {
     "name": "REFACTORY CEMENT",
@@ -1048,11 +1048,11 @@ export const ZRS_MATERIALS: ZrsMaterial[] = [
   },
   {
     "name": "REVACRYL-2091",
-    "code": "RML-2000102"
+    "code": "RML-2000102 / ACR-505"
   },
   {
     "name": "REVACRYL-3020",
-    "code": "RML-2000106"
+    "code": "RML-2000106 / ACR-509"
   },
   {
     "name": "REVACRYL-6420",
@@ -1064,7 +1064,7 @@ export const ZRS_MATERIALS: ZrsMaterial[] = [
   },
   {
     "name": "SBR 5843 & 5813",
-    "code": "RML-2000105"
+    "code": "RML-2000105 / ACR-508"
   },
   {
     "name": "Silane 560",
@@ -1084,7 +1084,7 @@ export const ZRS_MATERIALS: ZrsMaterial[] = [
   },
   {
     "name": "SILIPON RN 6031",
-    "code": "RML-2000118"
+    "code": "RML-2000118 / ADT-2553"
   },
   {
     "name": "SILOEN CM 4010",
@@ -1128,23 +1128,23 @@ export const ZRS_MATERIALS: ZrsMaterial[] = [
   },
   {
     "name": "SITREN",
-    "code": "RML-2000149"
+    "code": "RML-2000149 / ADT-2562"
   },
   {
     "name": "SODIUM GLUCONATE",
-    "code": "RML-2000162"
+    "code": "RML-2000162 / ADT-2572"
   },
   {
     "name": "SODIUM LIGNOSULPHATE",
-    "code": "RML-2000158"
+    "code": "RML-2000158 / ADT-2570"
   },
   {
     "name": "SODIUM NAPHTHELENE SULPHONATE",
-    "code": "RML-2000159"
+    "code": "RML-2000159 / ADT-2571"
   },
   {
     "name": "SOLVENT AH-40",
-    "code": "RML-2000155"
+    "code": "RML-2000155 / DLT-666"
   },
   {
     "name": "Solvent Base Resin",
@@ -1156,7 +1156,7 @@ export const ZRS_MATERIALS: ZrsMaterial[] = [
   },
   {
     "name": "STARCH EHTER ST 3000 ( MH-301 )",
-    "code": "RML-2000114"
+    "code": "RML-2000114 / ADT-2551"
   },
   {
     "name": "STICKER ZEPOXY 200 HALF (HARDENER)",
@@ -1168,15 +1168,15 @@ export const ZRS_MATERIALS: ZrsMaterial[] = [
   },
   {
     "name": "SUPER WHITE RAKWAL",
-    "code": "RML-2000025"
+    "code": "RML-2000025 / AGR-313"
   },
   {
     "name": "SUPERPLASTICIZER FDN",
-    "code": "RML-2000172"
+    "code": "RML-2000172 / ADT-2574"
   },
   {
     "name": "SUPERPLASTICIZER PC-P",
-    "code": "RML-2000157"
+    "code": "RML-2000157 / ADT-2569"
   },
   {
     "name": "T-UMBER BROWN PIGMENT",
@@ -1188,11 +1188,11 @@ export const ZRS_MATERIALS: ZrsMaterial[] = [
   },
   {
     "name": "TARTERIC ACID",
-    "code": "RML-2000074"
+    "code": "RML-2000074 / ACD-107"
   },
   {
     "name": "TEGOSIVIN-HE 328/5022 WR/BS-4004",
-    "code": "RML-2000103"
+    "code": "RML-2000103 / ACR-506"
   },
   {
     "name": "TELCUM",
@@ -1204,19 +1204,19 @@ export const ZRS_MATERIALS: ZrsMaterial[] = [
   },
   {
     "name": "THERMOPORE BEADS XL SIZE",
-    "code": "RML-2000071"
+    "code": "RML-2000071 / AGR-338"
   },
   {
     "name": "THICKNER",
-    "code": "RML-2000036"
+    "code": "RML-2000036 / ADT-2012"
   },
   {
     "name": "TITANIUM",
-    "code": "RML-2000004"
+    "code": "RML-2000004 / PGM-80101"
   },
   {
     "name": "TOULENE",
-    "code": "RML-2000135"
+    "code": "RML-2000135 / DLT-662"
   },
   {
     "name": "TRIETHYLENE TETRAMINE ( TETA )",
@@ -1232,7 +1232,7 @@ export const ZRS_MATERIALS: ZrsMaterial[] = [
   },
   {
     "name": "VERMICULITE",
-    "code": "RML-2000042"
+    "code": "RML-2000042 / AGR-321"
   },
   {
     "name": "WANAMINE 2111",
@@ -1256,11 +1256,11 @@ export const ZRS_MATERIALS: ZrsMaterial[] = [
   },
   {
     "name": "WHITE CEMENT",
-    "code": "RML-2000096"
+    "code": "RML-2000096 / AGR-391"
   },
   {
     "name": "WHITE SILICA SAND",
-    "code": "RML-2000009"
+    "code": "RML-2000009 / AGR-303"
   },
   {
     "name": "X-031 PF",
@@ -1288,7 +1288,7 @@ export const ZRS_MATERIALS: ZrsMaterial[] = [
   },
   {
     "name": "XYLENE",
-    "code": "RML-2000144"
+    "code": "RML-2000144 / DLT-663"
   },
   {
     "name": "XYLENE",
@@ -1297,5 +1297,13 @@ export const ZRS_MATERIALS: ZrsMaterial[] = [
   {
     "name": "ZINC DUST",
     "code": "RML-2000153"
+  },
+  {
+    "name": "REFRACTORY CEMENT",
+    "code": "AGR-395"
+  },
+  {
+    "name": "METHYL ISO BUTYL KETONE",
+    "code": "DLT-664"
   }
 ];

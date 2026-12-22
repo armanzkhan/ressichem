@@ -134,7 +134,7 @@ function docToForm(row: ProcurementCosting): CostingForm {
     bondCiDate: row.bondCiDate || "",
     documentDate: row.documentDate ? String(row.documentDate).slice(0, 10) : "",
     qtyExBond: String(row.qtyExBond ?? ""),
-    currency: row.currency || "USD",
+    currency: row.tradeScope === "local" ? "PKR" : row.currency || "PKR",
     exchangeRate: String(row.exchangeRate ?? 1),
     taxPurposeUnitPrice: String(row.taxPurposeUnitPrice ?? ""),
     taxPurposeInsuranceUsd: String(row.taxPurposeInsuranceUsd ?? 0),

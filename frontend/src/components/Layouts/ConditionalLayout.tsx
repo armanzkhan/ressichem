@@ -25,8 +25,9 @@ export default function ConditionalLayout({ children }: ConditionalLayoutProps) 
   const isQCRoute = pathname.startsWith('/qc');
   const isProcurementRoute = pathname.startsWith('/procurement');
   const isProductionRoute = pathname.startsWith('/production');
+  const isHrRoute = pathname.startsWith('/hr');
 
-  if (isCustomerRoute || isQCRoute || isProcurementRoute || isProductionRoute) {
+  if (isCustomerRoute || isQCRoute || isProcurementRoute || isProductionRoute || isHrRoute) {
     return <>{children}</>;
   }
 

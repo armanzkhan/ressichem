@@ -78,6 +78,16 @@ function amountInWordsPKR(amount: number): string {
   return `${words} Rupees`;
 }
 
+/** Local Pakistan documents are rupees. A blank currency is PKR, not USD. */
+export function procurementPriceCurrency(
+  doc?: { currency?: string | null; purchaseType?: string | null; tradeScope?: string | null },
+  section?: string
+): string {
+  if (section === "local" || doc?.purchaseType === "local" || doc?.tradeScope === "local") return "PKR";
+  const currency = String(doc?.currency || "").trim().toUpperCase();
+  return currency || "PKR";
+}
+
 /** Matches backend `amountInWords` for PO / PFI documents. */
 export function amountInWords(
   amount: number,

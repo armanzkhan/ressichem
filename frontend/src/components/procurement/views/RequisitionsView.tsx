@@ -21,6 +21,8 @@ import {
 } from "@/lib/procurementScope";
 import { recordTotalLabel } from "@/lib/procurementRecordSummary";
 import { formatProcurementAmount } from "@/lib/procurementMoney";
+import { downloadProcurementFile } from "@/lib/procurementDownload";
+import { ProcurementExportButtons } from "@/components/procurement/ProcurementExportButtons";
 import {
   accessLevelFromRole,
 } from "@/lib/procurementRoles";
@@ -561,6 +563,7 @@ export function RequisitionsView({ section }: Props) {
   const [statusFilter, setStatusFilter] = useState("");
   const [fulfillmentFilter, setFulfillmentFilter] = useState("");
   const [search, setSearch] = useState("");
+  const [exporting, setExporting] = useState(false);
   const [followUpDraft, setFollowUpDraft] = useState<{
     id: string;
     status: string;
@@ -591,6 +594,25 @@ export function RequisitionsView({ section }: Props) {
       setLoading(false);
     }
   }, [section, statusFilter, fulfillmentFilter]);
+
+  const exportRegister = async (format: "xlsx" | "csv") => {
+    setExporting(true);
+    setError("");
+    try {
+      const path = procurementApi.requisitionsExportPath({
+        format,
+        purchaseType: purchaseTypeForSection(section),
+        status: statusFilter || undefined,
+        fulfillmentStatus: fulfillmentFilter || undefined,
+        search: search.trim() || undefined,
+      });
+      await downloadProcurementFile(path, `procurement-requisitions-${section}.${format}`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Export failed");
+    } finally {
+      setExporting(false);
+    }
+  };
 
   /** Catalogs once per section — not on every status/fulfillment filter change */
   const loadCatalogs = useCallback(async () => {
@@ -1062,6 +1084,7 @@ export function RequisitionsView({ section }: Props) {
             ))}
           </select>
         </label>
+        <ProcurementExportButtons onExport={(format) => void exportRegister(format)} busy={exporting} />
       </div>
       {canDelete && selectedIds.length > 0 ? (
         <div className="flex flex-wrap items-center gap-3 mb-3">
@@ -1612,7 +1635,7 @@ export function RequisitionsView({ section }: Props) {
                       ) : null}
                       {canEditEstimate(viewingRow) ? (
                         <label className="mt-2 block text-sm font-semibold text-blue-950 dark:text-blue-50">
-                          Estimated unit price ({viewingRow.purchaseType === "foreign" ? viewingRow.currency || "USD" : "PKR"})
+                          Estimated unit price ({viewingRow.purchaseType === "local" ? "PKR" : viewingRow.currency || "PKR"})
                           <input
                             type="text"
                             inputMode="decimal"
@@ -1630,10 +1653,10 @@ export function RequisitionsView({ section }: Props) {
                         </label>
                       ) : Number(item.unitPrice) > 0 ? (
                         <p className="mt-1 text-sm font-bold text-blue-950 dark:text-blue-50">
-                          Estimated unit price {viewingRow.currency || "PKR"}{" "}
+                          Estimated unit price {viewingRow.purchaseType === "local" ? "PKR" : viewingRow.currency || "PKR"}{" "}
                           {formatProcurementAmount(Number(item.unitPrice) || 0)}
                           {" · "}
-                          Estimated line total {viewingRow.currency || "PKR"}{" "}
+                          Estimated line total {viewingRow.purchaseType === "local" ? "PKR" : viewingRow.currency || "PKR"}{" "}
                           {formatProcurementAmount(
                             Number(item.lineTotal) > 0
                               ? Number(item.lineTotal)
@@ -1693,7 +1716,7 @@ export function RequisitionsView({ section }: Props) {
               ) : null}
               <p className="mt-3 border-t border-blue-200 pt-2 text-base font-bold text-blue-950 dark:border-slate-600 dark:text-white">
                 {(viewingRow.items || []).some((item) => Number(item.unitPrice) > 0)
-                  ? `Estimated total ${viewingRow.currency || "PKR"} ${formatProcurementAmount(
+                  ? `Estimated total ${viewingRow.purchaseType === "local" ? "PKR" : viewingRow.currency || "PKR"} ${formatProcurementAmount(
                       (viewingRow.items || []).reduce((sum, item) => {
                         const line =
                           Number(item.lineTotal) > 0

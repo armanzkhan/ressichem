@@ -34,6 +34,10 @@ export function clearAuthSession(): void {
   localStorage.removeItem("procurementDepartment");
   localStorage.removeItem("procurementIsAdmin");
   localStorage.removeItem("productionDepartments");
+  localStorage.removeItem("productionPortal");
+  localStorage.removeItem("hrRole");
+  localStorage.removeItem("hrEmployeeCode");
+  localStorage.removeItem("hrName");
   localStorage.removeItem("userEmail");
   localStorage.removeItem("qcPortal");
   clearQcHubAccessFlags();
@@ -46,7 +50,7 @@ function normalizedUserType(): string {
 
 export function isPortalUserType(userType?: string | null): boolean {
   const t = (userType ?? normalizedUserType()).trim().toLowerCase();
-  return t === "qc" || t === "procurement";
+  return t === "qc" || t === "procurement" || t === "hr";
 }
 
 export function getStoredQcToken(): string | null {
@@ -128,6 +132,12 @@ export function hasValidProductionSession(): boolean {
   if (typeof window === "undefined") return false;
   const token = localStorage.getItem("token");
   return normalizedUserType() === "production" && isJwtValid(token);
+}
+
+export function hasValidHrSession(): boolean {
+  if (typeof window === "undefined") return false;
+  const token = localStorage.getItem("token");
+  return normalizedUserType() === "hr" && isJwtValid(token);
 }
 
 export function persistQcSession({

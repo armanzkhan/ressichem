@@ -16,7 +16,10 @@ import {
   emptyCommercialForm,
   type CommercialDocumentForm,
 } from "@/lib/procurementDocumentTypes";
+import { procurementPriceCurrency } from "@/lib/procurementMoney";
 import { openProcurementPrint } from "@/lib/procurementPrint";
+import { downloadProcurementFile } from "@/lib/procurementDownload";
+import { ProcurementExportButtons } from "@/components/procurement/ProcurementExportButtons";
 import { DocumentLineEditor } from "@/components/procurement/DocumentLineEditor";
 import { SupplierMultiSelect } from "@/components/procurement/SupplierMultiSelect";
 import { SupplierSelect } from "@/components/procurement/SupplierSelect";
@@ -94,6 +97,7 @@ export function PurchaseOrdersView({ section }: Props) {
   const [receiveQtys, setReceiveQtys] = useState<Record<string, string>>({});
   const [receiveNotes, setReceiveNotes] = useState("");
   const [receiving, setReceiving] = useState(false);
+  const [exporting, setExporting] = useState(false);
 
   useEffect(() => {
     setCanDelete(canProcurementSoftDelete());
@@ -200,6 +204,34 @@ export function PurchaseOrdersView({ section }: Props) {
       setError(e instanceof Error ? e.message : "Receive failed");
     } finally {
       setReceiving(false);
+    }
+  };
+
+  const exportRegister = async (format: "xlsx" | "csv") => {
+    setExporting(true);
+    setError("");
+    try {
+      const path = procurementApi.purchaseOrdersExportPath({
+        format,
+        purchaseType: purchaseTypeForSection(section),
+      });
+      await downloadProcurementFile(path, `procurement-purchase-orders-${section}.${format}`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Export failed");
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const downloadPdf = async (id: string, number?: string) => {
+    setError("");
+    try {
+      await downloadProcurementFile(
+        `/api/procurement/purchase-orders/${id}/pdf`,
+        `${number || "purchase-order"}.pdf`
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "PDF download failed");
     }
   };
 
@@ -369,6 +401,7 @@ export function PurchaseOrdersView({ section }: Props) {
       onAdd={openCreate}
     >
       {error ? <Alert message={error} /> : null}
+      <ProcurementExportButtons onExport={(format) => void exportRegister(format)} busy={exporting} />
       {!loading && rows.some((r) => !(Number(r.total) > 0)) ? (
         <Alert message="Some POs show 0.00 total — open Edit and enter Unit price on each line, then Save." />
       ) : null}
@@ -428,6 +461,9 @@ export function PurchaseOrdersView({ section }: Props) {
                 </button>
                 <button type="button" className="text-blue-700 text-xs dark:text-blue-300" onClick={(e) => { e.stopPropagation(); printDoc(r._id); }}>
                   Print
+                </button>
+                <button type="button" className="text-blue-700 text-xs dark:text-blue-300" onClick={(e) => { e.stopPropagation(); void downloadPdf(r._id, r.poNumber); }}>
+                  PDF
                 </button>
                 {r.status === "draft" ? (
                   <button
@@ -523,7 +559,7 @@ export function PurchaseOrdersView({ section }: Props) {
               r.purchaseType === "local" ? "Local" : "Import",
               poSuppliersLabel(r, suppliers),
               <StatusBadge key={`st-${r._id}`} status={r.status} />,
-              r.currency || "USD",
+              procurementPriceCurrency(r, section),
               formatProcurementAmount(r.total ?? 0),
               actionCell,
             ];
@@ -645,13 +681,22 @@ export function PurchaseOrdersView({ section }: Props) {
                   Cancel
                 </button>
                 {editingId ? (
-                  <button
-                    type="button"
-                    className={procurementSecondaryButtonClass}
-                    onClick={() => printDoc(editingId)}
-                  >
-                    Print preview
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      className={procurementSecondaryButtonClass}
+                      onClick={() => printDoc(editingId)}
+                    >
+                      Print preview
+                    </button>
+                    <button
+                      type="button"
+                      className={procurementSecondaryButtonClass}
+                      onClick={() => void downloadPdf(editingId)}
+                    >
+                      Download PDF
+                    </button>
+                  </>
                 ) : null}
                 {creatingPo ? (
                   <button

@@ -11,6 +11,8 @@ import {
 } from "@/lib/procurementScope";
 import { recordTotalWithUniqueNames } from "@/lib/procurementRecordSummary";
 import { canProcurementSoftDelete } from "@/lib/procurementAccess";
+import { downloadProcurementFile } from "@/lib/procurementDownload";
+import { ProcurementExportButtons } from "@/components/procurement/ProcurementExportButtons";
 
 type Props = { section: "local" | "import" };
 
@@ -50,6 +52,7 @@ export function SuppliersView({ section }: Props) {
   const [formInitial, setFormInitial] = useState(emptySupplierForm(section));
   const [showForm, setShowForm] = useState(false);
   const [showBulkImport, setShowBulkImport] = useState(false);
+  const [exporting, setExporting] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -71,6 +74,23 @@ export function SuppliersView({ section }: Props) {
     setSearch("");
     void load();
   }, [load]);
+
+  const exportRegister = async (format: "xlsx" | "csv") => {
+    setExporting(true);
+    setError("");
+    try {
+      const path = procurementApi.suppliersExportPath({
+        format,
+        section,
+        search: search.trim() || undefined,
+      });
+      await downloadProcurementFile(path, `procurement-suppliers-${section}.${format}`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Export failed");
+    } finally {
+      setExporting(false);
+    }
+  };
 
   const filteredRows = useMemo(
     () => rows.filter((r) => supplierMatchesQuery(r, search)),
@@ -108,6 +128,8 @@ export function SuppliersView({ section }: Props) {
       onAdd={openCreate}
     >
       {error ? <Alert message={error} /> : null}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div className="min-w-0 flex-1">
       <ProcurementSearchBar
         label="Search suppliers"
         placeholder="Code, name, contact, email, phone…"
@@ -115,6 +137,9 @@ export function SuppliersView({ section }: Props) {
         onChange={setSearch}
         onClear={() => setSearch("")}
       />
+        </div>
+        <ProcurementExportButtons onExport={(format) => void exportRegister(format)} busy={exporting} />
+      </div>
       {loading ? (
         <LoadingText />
       ) : filteredRows.length === 0 ? (

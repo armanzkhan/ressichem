@@ -26,6 +26,7 @@
     "procurement:perms": "node scripts/migrations/setup-procurement-permissions.js RESSICHEM"
   },
   "dependencies": {
+    "@whiskeysockets/baileys": "^7.2.4",
     "axios": "^1.12.2",
     "bcryptjs": "^3.0.2",
     "cors": "^2.8.5",
@@ -39,6 +40,8 @@
     "morgan": "^1.10.0",
     "multer": "^2.0.2",
     "node-fetch": "^3.3.2",
+    "nodemailer": "^10.6.5",
+    "qrcode": "^1.5.4",
     "web-push": "^3.6.6",
     "ws": "^8.18.3",
     "xlsx": "^0.18.5"

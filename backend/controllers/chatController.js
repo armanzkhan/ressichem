@@ -2,6 +2,7 @@ const ChatConversation = require("../models/ChatConversation");
 const ChatMessage = require("../models/ChatMessage");
 const User = require("../models/User");
 const realtimeService = require("../services/realtimeService");
+const wa = require("../services/whatsappBridge");
 
 const AI_BOT_USER_ID = "ressichem_ai_bot";
 const AI_BOT_NAME = "Ressichem AI";
@@ -68,7 +69,10 @@ function conversationTitle(conv, viewerUserId) {
     return conv.name || (conv.type === "ai_bot" ? AI_BOT_NAME : "Group");
   }
   const other = (conv.participants || []).find((p) => p.userId !== viewerUserId);
-  return other?.name || other?.email || "Chat";
+  if (other?.name || other?.email) return other.name || other.email;
+  const external = (conv.externalContacts || [])[0];
+  if (external) return external.name || wa.displayPhone(external.phone);
+  return conv.name || "Chat";
 }
 
 /** Unread count for a viewer — matches user_id and mongo _id aliases */
@@ -145,6 +149,10 @@ function serializeConversation(conv, viewerUserId, extraViewerIds = []) {
     avatarUrl: obj.avatarUrl || "",
     participants: obj.type === "group" ? resolvedParticipants(obj) : obj.participants || [],
     participantUserIds: obj.participantUserIds || [],
+    externalContacts: (obj.externalContacts || []).map((item) => ({
+      phone: item.phone,
+      name: item.name || wa.displayPhone(item.phone),
+    })),
     createdBy: obj.createdBy || "",
     lastMessage: obj.lastMessage || null,
     unreadCount: unreadCountForViewer(obj, viewerUserId, extraViewerIds),
@@ -398,6 +406,8 @@ function serializeMessage(msg, extras = {}) {
     receiptStatus: conv
       ? receiptStatusForMessage(obj, conv, viewerUserId, extraViewerIds)
       : null,
+    whatsappStatus: obj.whatsapp?.status || "",
+    whatsappError: obj.whatsapp?.error || "",
     createdAt: obj.createdAt,
     updatedAt: obj.updatedAt,
   };
@@ -636,13 +646,47 @@ exports.createOrGetDirect = async (req, res) => {
   try {
     const company_id = companyId(req);
     const me = currentUserId(req);
+    const phone = wa.normalizePhone(req.body?.phone);
     const otherId = String(req.body?.userId || "").trim();
-    if (!otherId) return res.status(400).json({ success: false, message: "userId is required" });
-    if (otherId === me) return res.status(400).json({ success: false, message: "Cannot chat with yourself" });
+    if (!phone && !otherId) return res.status(400).json({ success: false, message: "Choose a person or a WhatsApp number" });
+    if (otherId && otherId === me) return res.status(400).json({ success: false, message: "Cannot chat with yourself" });
 
     const meUser = await findUserByAnyId(company_id, me);
     if (!meUser) return res.status(404).json({ success: false, message: "Current user not found" });
     const meKey = String(meUser.user_id || meUser._id);
+
+    if (phone) {
+      const label = String(req.body?.name || "").trim() || wa.displayPhone(phone);
+      let conv = await ChatConversation.findOne({
+        company_id,
+        type: "direct",
+        isActive: true,
+        "externalContacts.phone": phone,
+      });
+      if (conv) {
+        if (!findParticipant(conv, meKey)) {
+          conv.participants.push(participantFromUser(meUser));
+          conv.participantUserIds.push(meKey);
+          if (!conv.unreadBy) conv.unreadBy = new Map();
+          conv.unreadBy.set(meKey, 0);
+        }
+        const mine = new Set(viewerIds(req));
+        conv.hiddenFor = (conv.hiddenFor || []).filter((id) => !mine.has(String(id)));
+        await conv.save();
+      } else {
+        conv = await ChatConversation.create({
+          company_id,
+          type: "direct",
+          name: label,
+          participants: [participantFromUser(meUser)],
+          participantUserIds: [meKey],
+          externalContacts: [{ phone, name: label }],
+          createdBy: meKey,
+          unreadBy: { [meKey]: 0 },
+        });
+      }
+      return res.json({ success: true, data: serializeConversation(conv, meKey) });
+    }
 
     // AI bot conversation
     if (otherId === AI_BOT_USER_ID) {
@@ -730,9 +774,10 @@ exports.createGroup = async (req, res) => {
     const userIds = Array.isArray(req.body?.userIds)
       ? [...new Set(req.body.userIds.map((id) => String(id).trim()).filter(Boolean))]
       : [];
+    const phones = wa.uniqueContacts(req.body?.phones);
 
     if (!name) return res.status(400).json({ success: false, message: "Group name is required" });
-    if (!userIds.length) return res.status(400).json({ success: false, message: "Select at least one member" });
+    if (!userIds.length && !phones.length) return res.status(400).json({ success: false, message: "Select at least one member" });
 
     const memberIds = [...new Set([meKey, ...userIds])].filter((id) => id !== AI_BOT_USER_ID);
     const objectIds = memberIds.filter((id) => /^[a-f\d]{24}$/i.test(id));
@@ -742,8 +787,8 @@ exports.createGroup = async (req, res) => {
       $or: [{ user_id: { $in: memberIds } }, ...(objectIds.length ? [{ _id: { $in: objectIds } }] : [])],
     }).lean();
 
-    if (users.length < 2) {
-      return res.status(400).json({ success: false, message: "Group needs at least you and one other user" });
+    if (!users.length || users.length + phones.length < 2) {
+      return res.status(400).json({ success: false, message: "Group needs at least you and one other person" });
     }
 
     const participants = users.map((user) => ({
@@ -761,6 +806,7 @@ exports.createGroup = async (req, res) => {
       description,
       participants,
       participantUserIds,
+      externalContacts: phones,
       createdBy: meKey,
       unreadBy,
     });
@@ -803,6 +849,32 @@ exports.createGroup = async (req, res) => {
     return res.status(500).json({ success: false, message: err.message || "Server error" });
   }
 };
+
+async function forwardToWhatsApp(conv, message, file) {
+  const contacts = conv.externalContacts || [];
+  if (!contacts.length) return;
+  const prefix = conv.type === "group" ? `${message.senderName}: ` : "";
+  const text = `${prefix}${message.text || ""}`.trim();
+  const errors = [];
+  let waId = "";
+  for (const contact of contacts) {
+    const result = await wa.send({
+      to: contact.phone,
+      text,
+      filePath: file?.path,
+      mimeType: file?.mimetype,
+      fileName: file?.originalname,
+    });
+    if (result.ok) waId = waId || result.id || "";
+    else errors.push(`${wa.displayPhone(contact.phone)}: ${result.error}`);
+  }
+  message.whatsapp = {
+    status: errors.length ? "failed" : "sent",
+    error: errors.join("; ").slice(0, 500),
+    waId,
+  };
+  await message.save();
+}
 
 /**
  * GET /api/chat/conversations/:id/messages
@@ -1051,6 +1123,12 @@ exports.sendMessage = async (req, res) => {
       });
     }
 
+    if ((conv.externalContacts || []).length && message.messageType !== "system") {
+      await forwardToWhatsApp(conv, message, file);
+      serialized.whatsappStatus = message.whatsapp?.status || "";
+      serialized.whatsappError = message.whatsapp?.error || "";
+    }
+
     return res.status(201).json({ success: true, data: serialized });
   } catch (err) {
     console.error("sendMessage error:", err);
@@ -1183,7 +1261,8 @@ exports.addMembers = async (req, res) => {
     const userIds = Array.isArray(req.body?.userIds)
       ? [...new Set(req.body.userIds.map((id) => String(id).trim()).filter((id) => id && id !== AI_BOT_USER_ID))]
       : [];
-    if (!userIds.length) return res.status(400).json({ success: false, message: "Select at least one person" });
+    const phones = wa.uniqueContacts(req.body?.phones);
+    if (!userIds.length && !phones.length) return res.status(400).json({ success: false, message: "Select at least one person" });
 
     const objectIds = userIds.filter((id) => /^[a-f\d]{24}$/i.test(id));
     const users = await User.find({
@@ -1203,6 +1282,11 @@ exports.addMembers = async (req, res) => {
       if (!conv.unreadBy) conv.unreadBy = new Map();
       conv.unreadBy.set(person.userId, 0);
       addedNames.push(person.name);
+    }
+    for (const contact of phones) {
+      if ((conv.externalContacts || []).some((item) => item.phone === contact.phone)) continue;
+      conv.externalContacts.push(contact);
+      addedNames.push(contact.name);
     }
     if (!addedNames.length) {
       return res.status(400).json({ success: false, message: "Those people are already in the group" });
@@ -1227,6 +1311,16 @@ exports.removeMember = async (req, res) => {
       return res.status(403).json({ success: false, message: "Only group admins can remove members" });
     }
     ensureGroupAdmins(conv);
+    const rawTarget = String(req.params.userId || "");
+    if (rawTarget.startsWith("wa:")) {
+      const phone = wa.normalizePhone(rawTarget.slice(3));
+      const contact = (conv.externalContacts || []).find((item) => item.phone === phone);
+      if (!contact) return res.status(404).json({ success: false, message: "That number is not in the group" });
+      conv.externalContacts = conv.externalContacts.filter((item) => item.phone !== phone);
+      const meUser = await findUserByAnyId(company_id, currentUserId(req));
+      await announceGroup(conv, meUser, `${displayName(meUser)} removed ${contact.name || wa.displayPhone(phone)}`);
+      return res.json({ success: true, data: serializeConversation(conv, primaryViewerId(conv, req)) });
+    }
     const target = findParticipant(conv, req.params.userId);
     if (!target) return res.status(404).json({ success: false, message: "That person is not in the group" });
     const me = viewerParticipant(conv, req);

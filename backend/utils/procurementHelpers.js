@@ -218,8 +218,8 @@ function computeLineTotals(items = [], exchangeRate = 1) {
 function buildDocumentTotals(body, items, subtotal) {
   const taxAmount = Number(body.taxAmount) || 0;
   const total = Math.round((subtotal + taxAmount) * 100) / 100;
-  const currency = body.currency || "USD";
   const localPurchase = body.purchaseType === "local";
+  const currency = localPurchase ? "PKR" : body.currency || "PKR";
   const amountWords = body.amountInWords || amountInWords(total, currency, { localPurchase });
   return { taxAmount, total, amountInWords: amountWords };
 }

@@ -17,6 +17,7 @@ import {
 } from "@/lib/procurementDocumentTypes";
 import { getBackendUrl } from "@/lib/getBackendUrl";
 import { openProcurementPrint } from "@/lib/procurementPrint";
+import { downloadProcurementFile } from "@/lib/procurementDownload";
 import { DocumentLineEditor } from "@/components/procurement/DocumentLineEditor";
 import { SupplierSelect } from "@/components/procurement/SupplierSelect";
 import {
@@ -156,6 +157,15 @@ export function PfiView({ section, module }: Props) {
       await openProcurementPrint(`/api/procurement/pfi/${id}/print`);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Print failed");
+    }
+  };
+
+  const downloadPdf = async (id: string, number?: string) => {
+    setError("");
+    try {
+      await downloadProcurementFile(`/api/procurement/pfi/${id}/pdf`, `${number || "proforma-invoice"}.pdf`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "PDF download failed");
     }
   };
 
@@ -347,7 +357,7 @@ export function PfiView({ section, module }: Props) {
             r.pfiNumber || "—",
             supplierLabel(r.supplier, suppliers),
             <StatusBadge key={`st-${r._id}`} status={r.status} />,
-            r.currency || "USD",
+            r.purchaseType === "local" ? "PKR" : r.currency || "PKR",
             (r.total ?? 0).toFixed(2),
             <span key={`act-${r._id}`} className="flex flex-wrap gap-2">
               <button type="button" className="text-blue-600 text-xs" onClick={(e) => { e.stopPropagation(); openEdit(r._id); }}>
@@ -355,6 +365,9 @@ export function PfiView({ section, module }: Props) {
               </button>
               <button type="button" className="text-emerald-700 text-xs" onClick={(e) => { e.stopPropagation(); printDoc(r._id); }}>
                 Print
+              </button>
+              <button type="button" className="text-emerald-700 text-xs" onClick={(e) => { e.stopPropagation(); void downloadPdf(r._id, r.pfiNumber); }}>
+                PDF
               </button>
               {r.sourceDocument?.path ? (
                 <button type="button" className="text-emerald-700 text-xs" onClick={(e) => { e.stopPropagation(); openSourceFile(r.sourceDocument); }}>
@@ -526,13 +539,22 @@ export function PfiView({ section, module }: Props) {
                   Cancel
                 </button>
                 {editingId ? (
-                  <button
-                    type="button"
-                    className="px-4 py-2 rounded-lg border border-blue-300 text-blue-700 hover:bg-blue-50"
-                    onClick={() => printDoc(editingId)}
-                  >
-                    Print preview
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      className="px-4 py-2 rounded-lg border border-blue-300 text-blue-700 hover:bg-blue-50"
+                      onClick={() => printDoc(editingId)}
+                    >
+                      Print preview
+                    </button>
+                    <button
+                      type="button"
+                      className="px-4 py-2 rounded-lg border border-blue-300 text-blue-700 hover:bg-blue-50"
+                      onClick={() => void downloadPdf(editingId)}
+                    >
+                      Download PDF
+                    </button>
+                  </>
                 ) : null}
                 <button type="submit" disabled={saving} className="px-4 py-2 rounded-lg bg-blue-600 text-white">
                   {saving ? "Saving..." : editingId ? "Update PFI" : "Create PFI"}

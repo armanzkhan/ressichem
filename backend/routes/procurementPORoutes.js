@@ -8,8 +8,10 @@ router.use(authMiddleware);
 router.use(permissionMiddleware(["procurement.access"]));
 
 router.get("/", permissionMiddleware(["procurement.po.read"]), ctrl.list);
+router.get("/export", permissionMiddleware(["procurement.po.read"]), ctrl.exportList);
 router.post("/bulk-delete", permissionMiddleware(["procurement.access"]), ctrl.bulkRemove);
 router.get("/:id/print", permissionMiddleware(["procurement.po.read"]), ctrl.print);
+router.get("/:id/pdf", permissionMiddleware(["procurement.po.read"]), ctrl.downloadPdf);
 router.get("/:id", permissionMiddleware(["procurement.po.read"]), ctrl.getById);
 router.post("/", permissionMiddleware(["procurement.po.create"]), ctrl.create);
 router.put("/:id", permissionMiddleware(["procurement.po.update"]), ctrl.update);

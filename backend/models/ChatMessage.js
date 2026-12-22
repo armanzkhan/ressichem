@@ -51,6 +51,11 @@ const chatMessageSchema = new mongoose.Schema(
       },
     ],
     isDeleted: { type: Boolean, default: false },
+    whatsapp: {
+      status: { type: String, enum: ["", "sent", "failed", "received"], default: "" },
+      error: { type: String, default: "" },
+      waId: { type: String, default: "" },
+    },
   },
   { timestamps: true }
 );

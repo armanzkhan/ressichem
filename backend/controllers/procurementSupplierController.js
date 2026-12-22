@@ -1,5 +1,7 @@
 const ProcurementSupplier = require("../models/ProcurementSupplier");
 const { getCompanyId, nextSupplierCode, findActiveSupplierByName } = require("../utils/procurementHelpers");
+const { sendSpreadsheet } = require("../utils/procurementSpreadsheet");
+const { supplierRows, supplierMatchesSearch } = require("../utils/procurementRegisterExport");
 
 exports.list = async (req, res) => {
   try {
@@ -27,6 +29,24 @@ exports.list = async (req, res) => {
     }
     const data = await ProcurementSupplier.find(query).sort({ name: 1 }).lean();
     return res.json({ success: true, data });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+exports.exportList = async (req, res) => {
+  try {
+    const company_id = getCompanyId(req);
+    const format = String(req.query.format || "xlsx").toLowerCase() === "csv" ? "csv" : "xlsx";
+    const section = String(req.query.section || "").toLowerCase();
+    const search = String(req.query.search || "");
+    const data = await ProcurementSupplier.find({ company_id, isActive: true }).sort({ name: 1 }).lean();
+    const rows = supplierRows(
+      data.filter((supplier) => supplierMatchesSearch(supplier, search)),
+      section === "local" || section === "import" ? section : ""
+    );
+    const scope = section === "local" || section === "import" ? section : "all";
+    return sendSpreadsheet(res, rows, "Suppliers", `procurement-suppliers-${scope}`, format);
   } catch (err) {
     return res.status(500).json({ success: false, message: err.message });
   }

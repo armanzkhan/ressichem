@@ -60,7 +60,7 @@ export default function ProductionSignupPage() {
   };
 
   return (
-    <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-gray-100 p-4 dark:bg-slate-950">
+    <div className="production-theme relative flex min-h-screen items-center justify-center overflow-hidden bg-gray-100 p-4 text-blue-900 dark:bg-slate-950 dark:text-slate-100">
       <div className="fixed right-4 top-4 z-50">
         <ThemeToggleSwitch />
       </div>

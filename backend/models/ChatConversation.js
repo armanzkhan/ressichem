@@ -27,6 +27,16 @@ const chatConversationSchema = new mongoose.Schema(
     avatarUrl: { type: String, default: "" },
     participants: { type: [participantSchema], default: [] },
     participantUserIds: { type: [String], default: [], index: true },
+    externalContacts: {
+      type: [
+        {
+          phone: { type: String, required: true },
+          name: { type: String, default: "" },
+          addedAt: { type: Date, default: Date.now },
+        },
+      ],
+      default: [],
+    },
     createdBy: { type: String, default: "" },
     lastMessage: {
       text: { type: String, default: "" },
@@ -46,6 +56,7 @@ const chatConversationSchema = new mongoose.Schema(
 );
 
 chatConversationSchema.index({ company_id: 1, type: 1, participantUserIds: 1 });
+chatConversationSchema.index({ "externalContacts.phone": 1, isActive: 1 });
 chatConversationSchema.index({ company_id: 1, updatedAt: -1 });
 
 module.exports = mongoose.model("ChatConversation", chatConversationSchema);

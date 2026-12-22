@@ -8,6 +8,7 @@ router.use(authMiddleware);
 router.use(permissionMiddleware(["procurement.access"]));
 
 router.get("/", permissionMiddleware(["procurement.costing.read"]), ctrl.list);
+router.get("/export", permissionMiddleware(["procurement.costing.read"]), ctrl.exportList);
 router.get("/:id", permissionMiddleware(["procurement.costing.read"]), ctrl.getById);
 router.post("/", permissionMiddleware(["procurement.costing.create"]), ctrl.create);
 router.put("/:id", permissionMiddleware(["procurement.costing.update"]), ctrl.update);

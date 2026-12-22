@@ -102,6 +102,7 @@ const qcRootDir = path.join(uploadsRoot, "qc");
 const qcResultsDir = path.join(qcRootDir, "results");
 const qcHubDir = path.join(qcRootDir, "hub");
 const qcHubFormsDir = path.join(qcHubDir, "forms");
+const hrUploadsDir = path.join(uploadsRoot, "hr");
 try {
   if (!fs.existsSync(uploadsRoot)) fs.mkdirSync(uploadsRoot);
   if (!fs.existsSync(avatarsDir)) fs.mkdirSync(avatarsDir);
@@ -109,6 +110,7 @@ try {
   if (!fs.existsSync(qcResultsDir)) fs.mkdirSync(qcResultsDir);
   if (!fs.existsSync(qcHubDir)) fs.mkdirSync(qcHubDir);
   if (!fs.existsSync(qcHubFormsDir)) fs.mkdirSync(qcHubFormsDir);
+  if (!fs.existsSync(hrUploadsDir)) fs.mkdirSync(hrUploadsDir);
 } catch {}
 app.use("/uploads", express.static(uploadsRoot));
 
@@ -195,6 +197,7 @@ app.use("/api/permissions", permissionRoutes);
 app.use("/api/permission-groups", permissionGroupRoutes);
 app.use("/api/notifications", notificationRoutes);
 app.use("/api/chat", require("./routes/chatRoutes"));
+app.use("/api/whatsapp", require("./routes/whatsappRoutes"));
 app.use("/api/managers", managerRoutes);
 app.use("/api/product-categories", categoryRoutes);
 app.use("/api/invoices", invoiceRoutes);
@@ -266,6 +269,10 @@ app.use("/api/procurement/ai", procurementAssistantRoutes);
 // ===== Production System =====
 app.use("/api/production/auth", require("./routes/productionAuthRoutes"));
 app.use("/api/production", require("./routes/productionRoutes"));
+
+// ===== HR System =====
+app.use("/api/hr/auth", require("./routes/hrAuthRoutes"));
+app.use("/api/hr", require("./routes/hrRoutes"));
 
 // ===== WebSocket Setup =====
 const http = require("http");
@@ -346,7 +353,9 @@ function startHttpServer() {
     backupService.restoreOnStartup({ mongoUri: mongoUriForBackup });
     backupService.initializeBackupService({ mongoUri: mongoUriForBackup });
     qcHubExportScheduler.initializeQcHubExportScheduler();
+    require("./services/hubPlantService").initializeHubBackup();
     procurementPrSlaScheduler.initializeProcurementPrSlaScheduler();
+    require("./services/whatsappSession").start();
   });
 }
 

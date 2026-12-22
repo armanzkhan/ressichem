@@ -252,11 +252,179 @@ export const productionApi = {
     if (!response.ok) throw new Error((json as { message?: string }).message || "Import failed");
     return json as { success: boolean; createdCount: number; skippedCount: number; errorCount: number; errors: { row: number; message: string }[] };
   },
+  hubCatalog: () => request<{ success: boolean; data: HubCatalog }>("/api/production/hub/catalog"),
+  hubMasters: () => request<{ success: boolean; data: HubMasterData }>("/api/production/hub/masters"),
+  saveHubMasters: (body: HubMasterData) => request<{ success: boolean; data: HubMasterData }>("/api/production/hub/masters", { method: "PUT", body: JSON.stringify(body) }),
+  hubDay: (date: string) => request<{ success: boolean; data: HubDailyReport | null; suggested: { lpg1Start: number | string; lpg2Start: number | string; fromDate: string }; access: HubAccess; derived?: { movement?: Record<string, number> } | null }>(`/api/production/hub/daily?date=${date}`),
+  saveHubDay: (body: HubDailyReport & { action?: string }) =>
+    request<{ success: boolean; data: HubDailyReport; warnings?: string[]; notice?: { note?: string } | null; derived?: { movement?: Record<string, number> } | null }>("/api/production/hub/daily", { method: "POST", body: JSON.stringify(body) }),
+  hubMonth: (query: string) => request<{ success: boolean; data: HubMonth }>(`/api/production/hub/report?${query}`),
+  hubDashboard: (date: string) => request<{ success: boolean; data: HubDashboard }>(`/api/production/hub/dashboard?date=${date}`),
+  hubAudit: (date: string) => request<{ success: boolean; data: { action: string; actor: string; createdAt: string; correctionReason?: string; notice?: { note?: string } }[] }>(`/api/production/hub/audit?date=${date}`),
+  exportHubMonth: (query: string, format: "xlsx" | "csv" = "xlsx") => downloadFile(`/api/production/hub/monthly/export?${query}&format=${format}`, `hub-report.${format}`),
+  exportHubPdf: (query: string) => downloadFile(`/api/production/hub/monthly/pdf?${query}`, "hub-report.pdf"),
+  exportHubDailyPdf: (date: string) => downloadFile(`/api/production/hub/daily/pdf?date=${date}`, `hub-daily-${date}.pdf`),
+  hubAttachment: (date: string, filename: string, originalName: string) =>
+    downloadFile(`/api/production/hub/attachments/${date}/${encodeURIComponent(filename)}`, originalName || filename),
+  importHub: async (file: File) => {
+    const body = new FormData();
+    body.append("file", file);
+    const response = await fetch(`${getBackendUrl()}/api/production/hub/import`, { method: "POST", headers: authHeaders(false), body });
+    const json = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error((json as { message?: string }).message || "Import failed");
+    return json as { success: boolean; created: number; skipped: number; flags: string[] };
+  },
+  uploadHubFile: async (date: string, file: File) => {
+    const body = new FormData();
+    body.append("reportDate", date);
+    body.append("file", file);
+    const response = await fetch(`${getBackendUrl()}/api/production/hub/attachments`, { method: "POST", headers: authHeaders(false), body });
+    const json = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error((json as { message?: string }).message || "Upload failed");
+    return json as { success: boolean; data: HubDailyReport };
+  },
   exportDpr(query: string, format: "xlsx" | "csv" = "xlsx") {
     const joiner = query.includes("?") ? "&" : "?";
     const suffix = query ? `${query}${joiner}format=${format}` : `?format=${format}`;
     return downloadFile(`/api/production/dpr/export${suffix}`, `daily-production-report.${format}`);
   },
+};
+
+export type HubAccess = { canView: boolean; canEdit: boolean; canApprove: boolean; canMasters: boolean; canImport: boolean };
+
+export type HubProduct = {
+  code: string;
+  name: string;
+  units: string[];
+  packKg: number;
+  packUnit: string;
+  shades: string[];
+  bagsPerBatchMin: number | null;
+  bagsPerBatchMax: number | null;
+  densityKgPerLitre?: number | null;
+  active?: boolean;
+};
+
+export type HubCatalog = {
+  units: { code: string; name: string; outputUnit: string; packKg: number }[];
+  dryers: { code: string; name: string }[];
+  sandMaterials: string[];
+  dryerStatuses: string[];
+  stoppageReasons: string[];
+  downtimeReasons: string[];
+  shifts: { name: string; start: string; end: string }[];
+  holidays: string[];
+  sites: { code: string; name: string }[];
+  products: HubProduct[];
+  capacities: Record<string, number>;
+  lowStock: Record<string, number>;
+  importMap?: Record<string, string>;
+  notifyEmails: string[];
+  notifyPhones: string[];
+  lpgTank1Kg?: number | null;
+  lpgTank2Kg?: number | null;
+  gasRule?: "hours" | "meter" | "plant";
+  access?: HubAccess;
+};
+
+export type HubMasterData = {
+  products: HubProduct[];
+  shifts: { name: string; start: string; end: string }[];
+  sandMaterials: string[];
+  rejectReasons: string[];
+  stoppageReasons: string[];
+  downtimeReasons: string[];
+  holidays: string[];
+  sites: { code: string; name: string }[];
+  notifyEmails: string[];
+  notifyPhones: string[];
+  capacities: Record<string, number>;
+  lowStock: Record<string, number>;
+  importMap?: Record<string, string>;
+  lpgTank1Kg?: number | null;
+  lpgTank2Kg?: number | null;
+  gasRule?: "hours" | "meter" | "plant";
+};
+
+export type HubLine = {
+  unit: string;
+  productCode: string;
+  productName: string;
+  shade: string;
+  packKg: number;
+  batches: number;
+  quantity: number;
+  sample: boolean;
+  remarks: string;
+};
+
+export type HubDryer = {
+  code: string;
+  status: string;
+  runs: { start: string; stop: string }[];
+  runningHours: number;
+  downtimeMinutes: number;
+  downtimeReason: string;
+  material: string;
+  outputKg: number;
+  gasKg?: number;
+};
+
+export type HubDailyReport = {
+  reportDate: string;
+  site?: string;
+  siteCode?: string;
+  status: "draft" | "submitted" | "approved";
+  remarks: string;
+  correctionReason?: string;
+  gasOverrideReason?: string;
+  shifts: string[];
+  reviewFlags?: string[];
+  inventory: Record<string, number | string>;
+  production: HubLine[];
+  dryers: HubDryer[];
+  hours: { unit: string; plannedHours: number; actualHours: number; stoppageHours: number; stoppageReason: string; operators: number; helpers: number; supervisors: number; overtimeHours: number; manHours?: number }[];
+  rejects: { unit: string; productName: string; weightProblem: number; brokenBags: number; bagProblem: number; otherQty: number; otherReason: string }[];
+  attachments?: { filename: string; originalName: string }[];
+  receipts?: Record<string, number>;
+};
+
+export type HubMonth = {
+  from: string;
+  to: string;
+  days: Record<string, Record<string, number>>;
+  shaded: Record<string, string>;
+  columns: { key: string; unit: string; productName: string; shade: string; packKg: number }[];
+  totals: Record<string, { qty: number; kg: number }>;
+  summary: Record<string, number>;
+  sandByDryer: { code: string; kg: number; hours: number; downtimeHours: number; throughput: number }[];
+  sandByMaterial: { material: string; kg: number }[];
+  units: { unit: string; planned: number; actual: number; stoppage: number; utilisation: number; manHours: number; output: number; perManHour: number }[];
+  gasMonth: { tank1: number; tank2: number };
+  rejects: { bags: number; producedBags: number; rate: number };
+  productionDays: number;
+  calendarDays: number;
+  missingDates: string[];
+  reports: number;
+  comparison?: { label: string; from: string; to: string; summary: Record<string, number> };
+  gasKg?: { tank1: number | null; tank2: number | null };
+  gasPerTonne?: number | null;
+  rollups?: {
+    byProduct: { unit: string; productName: string; qty: number; kg: number }[];
+    byShade: { unit: string; productName: string; shade: string; qty: number; kg: number }[];
+    byPack: { unit: string; productName: string; shade: string; packKg: number; qty: number; kg: number }[];
+  };
+};
+
+export type HubDashboard = {
+  date: string;
+  today: Record<string, number>;
+  yesterday: Record<string, number>;
+  average: Record<string, number>;
+  inventory: Record<string, number | string>;
+  inventoryDate: string;
+  lowStock: { key: string; level: number; limit: number }[];
+  missingDates?: string[];
 };
 
 export type DprRow = {

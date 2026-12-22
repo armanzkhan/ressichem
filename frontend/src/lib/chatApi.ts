@@ -28,6 +28,7 @@ export type ChatConversation = {
     membership?: "admin" | "member";
   }[];
   participantUserIds: string[];
+  externalContacts?: { phone: string; name: string }[];
   lastMessage?: {
     text?: string;
     senderUserId?: string;
@@ -69,6 +70,8 @@ export type ChatMessage = {
   deliveredTo?: { userId: string; deliveredAt?: string }[];
   readBy?: { userId: string; readAt?: string }[];
   receiptStatus?: "sent" | "delivered" | "read" | null;
+  whatsappStatus?: "" | "sent" | "failed" | "received" | string;
+  whatsappError?: string;
   createdAt: string;
 };
 
@@ -126,7 +129,12 @@ export const chatApi = {
       method: "POST",
       body: JSON.stringify({ userId }),
     }),
-  createGroup: (body: { name: string; userIds: string[]; description?: string }) =>
+  openWhatsApp: (phone: string, name?: string) =>
+    request<{ success: boolean; data: ChatConversation }>("/api/chat/conversations/direct", {
+      method: "POST",
+      body: JSON.stringify({ phone, name: name || "" }),
+    }),
+  createGroup: (body: { name: string; userIds: string[]; phones?: string[]; description?: string }) =>
     request<{ success: boolean; data: ChatConversation }>("/api/chat/conversations/group", {
       method: "POST",
       body: JSON.stringify(body),
@@ -198,10 +206,10 @@ export const chatApi = {
       method: "PATCH",
       body: JSON.stringify(body),
     }),
-  addMembers: (conversationId: string, userIds: string[]) =>
+  addMembers: (conversationId: string, userIds: string[], phones: string[] = []) =>
     request<{ success: boolean; data: ChatConversation }>(`/api/chat/conversations/${conversationId}/members`, {
       method: "POST",
-      body: JSON.stringify({ userIds }),
+      body: JSON.stringify({ userIds, phones }),
     }),
   removeMember: (conversationId: string, userId: string) =>
     request<{ success: boolean; data: ChatConversation }>(
@@ -222,4 +230,8 @@ export const chatApi = {
     request<{ success: boolean }>(`/api/chat/conversations/${conversationId}`, {
       method: "DELETE",
     }),
+  whatsappSession: () =>
+    request<{ success: boolean; data: { linked: boolean; status: string; qr: string; phone: string } }>(
+      "/api/whatsapp/session"
+    ),
 };

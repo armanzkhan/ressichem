@@ -203,7 +203,7 @@ export function docToCommercialForm(doc: Record<string, unknown>, defaultStatus:
     supplier: primarySupplier,
     suppliers,
     purchaseType,
-    currency: d.currency || "USD",
+    currency: purchaseType === "local" ? "PKR" : d.currency || "PKR",
     exchangeRate: String(d.exchangeRate ?? 1),
     taxAmount: String(taxAmountNum),
     notes: d.notes || "",

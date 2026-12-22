@@ -66,6 +66,8 @@ const {
 const procurementPrNotificationService = require("../services/procurementPrNotificationService");
 const PurchaseOrder = require("../models/PurchaseOrder");
 const { enrichPrsWithFulfillment } = require("../utils/procurementPrFulfillment");
+const { sendSpreadsheet } = require("../utils/procurementSpreadsheet");
+const { requisitionLineRows, prMatchesSearch } = require("../utils/procurementRegisterExport");
 const {
   slaEnabled,
   computeSlaDueAt,
@@ -129,8 +131,7 @@ function syncTitleFromItems(items, fallbackTitle) {
   return departmentsTitleLabel(depts) || String(fallbackTitle || "").trim();
 }
 
-exports.list = async (req, res) => {
-  try {
+async function loadVisibleRequisitions(req) {
     await ensureUserDepartment(req.user);
     const company_id = getCompanyId(req);
     const { status, purchaseType, location, followUpStatus, fulfillmentStatus } = req.query;
@@ -263,7 +264,27 @@ exports.list = async (req, res) => {
       data = data.filter((r) => String(r.fulfillmentStatus || r.stockStatus || "").toLowerCase() === fulfillmentFilter);
     }
 
+    const search = String(req.query.search || "").trim();
+    if (search) data = data.filter((row) => prMatchesSearch(row, search));
+
+    return data;
+}
+
+exports.list = async (req, res) => {
+  try {
+    const data = await loadVisibleRequisitions(req);
     return res.json({ success: true, data });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+exports.exportList = async (req, res) => {
+  try {
+    const format = String(req.query.format || "xlsx").toLowerCase() === "csv" ? "csv" : "xlsx";
+    const data = await loadVisibleRequisitions(req);
+    const scope = req.query.purchaseType === "local" ? "local" : "import";
+    return sendSpreadsheet(res, requisitionLineRows(data), "Requisitions", `procurement-requisitions-${scope}`, format);
   } catch (err) {
     return res.status(500).json({ success: false, message: err.message });
   }
@@ -366,7 +387,7 @@ exports.create = async (req, res) => {
       total: Math.round((subtotal + taxAmount) * 100) / 100,
       status: body.status || "draft",
       purchaseType: body.purchaseType || "foreign",
-      currency: body.currency || "USD",
+      currency: body.purchaseType === "local" ? "PKR" : body.currency || "PKR",
       exchangeRate: body.exchangeRate || 1,
       notes: body.notes || "",
       supplier: body.supplier || undefined,
@@ -1544,7 +1565,7 @@ exports.convertToPO = async (req, res) => {
       supplier: primarySupplierId,
       suppliers: supplierIds,
       purchaseType: pr.purchaseType || "foreign",
-      currency: pr.currency || "USD",
+      currency: pr.purchaseType === "local" ? "PKR" : pr.currency || "PKR",
       exchangeRate: pr.exchangeRate || 1,
       prNumber: pr.requisitionNumber || "",
       items,

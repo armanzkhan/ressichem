@@ -9,6 +9,7 @@ const {
   normalizeSupplierIds,
 } = require("../services/procurementDocumentService");
 const { canSoftDeleteProcurement } = require("../utils/procurementPrRouting");
+const { htmlToPdfBuffer, sendPdf } = require("../utils/htmlToPdf");
 
 const supplierPopulate =
   "supplierCode name defaultCurrency paymentTerms street city country mobile phone taxId banking";
@@ -44,17 +45,32 @@ exports.getById = async (req, res) => {
   }
 };
 
+async function loadPrintablePfi(req) {
+  const company_id = getCompanyId(req);
+  return ProformaInvoice.findOne({ _id: req.params.id, company_id })
+    .populate("supplier", supplierPopulate)
+    .lean();
+}
+
 exports.print = async (req, res) => {
   try {
-    const company_id = getCompanyId(req);
-    const data = await ProformaInvoice.findOne({ _id: req.params.id, company_id })
-      .populate("supplier", supplierPopulate)
-      .lean();
+    const data = await loadPrintablePfi(req);
     if (!data) return res.status(404).send("PFI not found");
     res.setHeader("Content-Type", "text/html; charset=utf-8");
     return res.send(renderPFIHtml(enrichPfiForPrint(data)));
   } catch (err) {
     return res.status(500).send(err.message);
+  }
+};
+
+exports.downloadPdf = async (req, res) => {
+  try {
+    const data = await loadPrintablePfi(req);
+    if (!data) return res.status(404).json({ success: false, message: "PFI not found" });
+    const buffer = await htmlToPdfBuffer(renderPFIHtml(enrichPfiForPrint(data)));
+    return sendPdf(res, buffer, data.pfiNumber || data.quoteNumber || "proforma-invoice");
+  } catch (err) {
+    return res.status(err.status || 500).json({ success: false, message: err.message });
   }
 };
 

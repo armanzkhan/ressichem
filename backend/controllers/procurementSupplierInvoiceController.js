@@ -2,6 +2,8 @@ const ProcurementSupplierInvoice = require("../models/ProcurementSupplierInvoice
 const PurchaseOrder = require("../models/PurchaseOrder");
 const GoodsReceiptNote = require("../models/GoodsReceiptNote");
 const { getCompanyId, nextDocumentNumber, computeLineTotals } = require("../utils/procurementHelpers");
+const { sendSpreadsheet } = require("../utils/procurementSpreadsheet");
+const { supplierInvoiceLineRows } = require("../utils/procurementRegisterExport");
 
 const VARIANCE_TOLERANCE = 0.01;
 
@@ -60,6 +62,33 @@ exports.list = async (req, res) => {
       .sort({ createdAt: -1 })
       .lean();
     return res.json({ success: true, data });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+exports.exportList = async (req, res) => {
+  try {
+    const company_id = getCompanyId(req);
+    const format = String(req.query.format || "xlsx").toLowerCase() === "csv" ? "csv" : "xlsx";
+    const { purchaseType, status, purchaseOrder } = req.query;
+    const query = { company_id };
+    if (purchaseType) query.purchaseType = purchaseType;
+    if (status) query.status = status;
+    if (purchaseOrder) query.purchaseOrder = purchaseOrder;
+    const data = await ProcurementSupplierInvoice.find(query)
+      .populate("supplier", "supplierCode name")
+      .populate("purchaseOrder", "poNumber")
+      .sort({ createdAt: -1 })
+      .lean();
+    const scope = purchaseType === "local" ? "local" : "import";
+    return sendSpreadsheet(
+      res,
+      supplierInvoiceLineRows(data),
+      "Supplier invoices",
+      `procurement-supplier-invoices-${scope}`,
+      format
+    );
   } catch (err) {
     return res.status(500).json({ success: false, message: err.message });
   }

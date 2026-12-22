@@ -4,6 +4,10 @@ import { procurementPanelClass } from "@/components/procurement/procurementTheme
 
 const sections = [
   {
+    title: "Hub Plant daily and monthly report",
+    body: "Hub Plant is a separate daily report for Suria (DM-1), Junejo, M-Tec, tile-grout packing, and sand drying and sieving. One report is saved per date. It records opening and closing LPG, cement and silica stocks, production by product, shade and pack size, dryer running time, plant hours and crew, and reject reasons. Status moves from draft to submitted to approved. An approved day is locked unless a correction reason is entered. The monthly sheet is built only from approved days and follows Monthly report.xlsx: Sr No, Dated, then Suria → Junejo → M-Tec → TG 810 packing → sand drying, with product / shade / pack header rows, day totals, and the five-line SUMMARY block. Excel export uses the same layout. Weights are shown in (kg). Epoxy ZRS, LMS, Drymix, and BFS logs stay on Production Site.",
+  },
+  {
     title: "Departments and factories",
     body: "Epoxy production is ZRS. Drymix, Formulation (LMS), and Packing (BFS) each have their own log. Every record is for Hub, SITE, or Lahore. ZRS, LMS, and Drymix share one production structure. BFS is the packing log. Grades for ZRS are the approved resin and hardener list. LMS, Drymix, and BFS grades come from the product range, and a user may type a grade or reactor that is not on the list.",
   },

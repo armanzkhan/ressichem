@@ -35,6 +35,7 @@ import {
   type ChatMessage,
 } from "@/lib/chatApi";
 import { getAuthToken } from "@/lib/auth";
+import { isJwtValid } from "@/lib/portalSession";
 import { getBackendUrl } from "@/lib/getBackendUrl";
 import { assistantConfig } from "@/lib/ressichemAssistantConfig";
 import realtimeNotificationService from "@/services/realtimeNotificationService";
@@ -63,6 +64,14 @@ const guestAiConversation = (): ChatConversation => ({
   lastMessage: null,
   unreadCount: 0,
 });
+
+function phoneDigits(value: string) {
+  let digits = value.replace(/\D/g, "");
+  if (digits.startsWith("00")) digits = digits.slice(2);
+  if (digits.length === 11 && digits.startsWith("0")) digits = `92${digits.slice(1)}`;
+  if (digits.length === 10 && digits.startsWith("3")) digits = `92${digits}`;
+  return digits.length >= 10 && digits.length <= 15 ? digits : "";
+}
 
 function guestWelcomeMessage(): ChatMessage {
   return {
@@ -193,6 +202,7 @@ function renderMessageBody(text: string, mentions: ChatMessage["mentions"] = [])
 
 export default function WhatsAppMessenger() {
   const [open, setOpen] = useState(false);
+  const [waSession, setWaSession] = useState<{ linked: boolean; status: string; qr: string; phone: string } | null>(null);
   const [view, setView] = useState<View>("list");
   const [conversations, setConversations] = useState<ChatConversation[]>([]);
   const [contacts, setContacts] = useState<ChatContact[]>([]);
@@ -203,6 +213,7 @@ export default function WhatsAppMessenger() {
   const [groupName, setGroupName] = useState("");
   const [groupAbout, setGroupAbout] = useState("");
   const [selectedMembers, setSelectedMembers] = useState<string[]>([]);
+  const [selectedPhones, setSelectedPhones] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
@@ -289,6 +300,26 @@ export default function WhatsAppMessenger() {
     [conversations, authed]
   );
 
+  const rejectedChatToken = useRef("");
+
+  const chatToken = useCallback(() => {
+    const token = getAuthToken();
+    if (!isJwtValid(token)) return "";
+    if (rejectedChatToken.current && rejectedChatToken.current === token) return "";
+    return token || "";
+  }, []);
+
+  const noteChatAuthFailure = useCallback((err: unknown) => {
+    const message = err instanceof Error ? err.message : "";
+    if (!/invalid or expired token|no token provided|invalid authorization header/i.test(message)) {
+      return false;
+    }
+    rejectedChatToken.current = getAuthToken() || "rejected";
+    setAuthed(false);
+    setConversations([]);
+    return true;
+  }, []);
+
   const openGuestAi = useCallback(() => {
     setError("");
     setActive(guestAiConversation());
@@ -297,35 +328,55 @@ export default function WhatsAppMessenger() {
   }, []);
 
   useEffect(() => {
-    setAuthed(!!getAuthToken());
-    const onStorage = () => setAuthed(!!getAuthToken());
+    const sync = () => setAuthed(!!chatToken());
+    sync();
+    const onStorage = () => sync();
     window.addEventListener("storage", onStorage);
-    const timer = window.setInterval(() => setAuthed(!!getAuthToken()), 4000);
+    const timer = window.setInterval(sync, 4000);
     return () => {
       window.removeEventListener("storage", onStorage);
       window.clearInterval(timer);
     };
-  }, []);
+  }, [chatToken]);
+
+  useEffect(() => {
+    if (!open || !authed) return;
+    let stop = false;
+    const pull = async () => {
+      try {
+        const res = await chatApi.whatsappSession();
+        if (!stop) setWaSession(res.data);
+      } catch {
+        /* session status is optional until login is ready */
+      }
+    };
+    void pull();
+    const timer = window.setInterval(pull, 4000);
+    return () => {
+      stop = true;
+      window.clearInterval(timer);
+    };
+  }, [open, authed]);
 
   const loadConversations = useCallback(async () => {
-    if (!getAuthToken()) return;
+    if (!chatToken()) return;
     try {
       const res = await chatApi.listConversations();
       setConversations(res.data || []);
     } catch (err) {
-      console.error(err);
+      if (!noteChatAuthFailure(err)) console.error(err);
     }
-  }, []);
+  }, [chatToken, noteChatAuthFailure]);
 
   const loadContacts = useCallback(async (q = "") => {
-    if (!getAuthToken()) return;
+    if (!chatToken()) return;
     try {
       const res = await chatApi.listContacts(q);
       setContacts(res.data || []);
     } catch (err) {
-      console.error(err);
+      if (!noteChatAuthFailure(err)) console.error(err);
     }
-  }, []);
+  }, [chatToken, noteChatAuthFailure]);
 
   const openConversation = useCallback(async (conv: ChatConversation) => {
     setLoading(true);
@@ -383,12 +434,12 @@ export default function WhatsAppMessenger() {
         const found = rows.find((c) => c._id === convId);
         if (found) await openConversation(found);
       } catch (err) {
-        console.error(err);
+        if (!noteChatAuthFailure(err)) console.error(err);
       }
     };
     window.addEventListener("open-whatsapp-messenger", openFromNotify as EventListener);
     return () => window.removeEventListener("open-whatsapp-messenger", openFromNotify as EventListener);
-  }, [openConversation]);
+  }, [openConversation, noteChatAuthFailure]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -758,8 +809,27 @@ export default function WhatsAppMessenger() {
     }
   };
 
+  const startWhatsApp = async (phone: string) => {
+    setLoading(true);
+    setError("");
+    try {
+      const res = await chatApi.openWhatsApp(phone);
+      setSearch("");
+      await openConversation(res.data);
+      await loadConversations();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not open WhatsApp chat");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const togglePhone = (phone: string) => {
+    setSelectedPhones((prev) => (prev.includes(phone) ? prev.filter((item) => item !== phone) : [...prev, phone]));
+  };
+
   const createGroup = async () => {
-    if (!groupName.trim() || selectedMembers.length === 0) {
+    if (!groupName.trim() || (selectedMembers.length === 0 && selectedPhones.length === 0)) {
       setError("Enter a group name and select members");
       return;
     }
@@ -769,9 +839,11 @@ export default function WhatsAppMessenger() {
       const res = await chatApi.createGroup({
         name: groupName.trim(),
         userIds: selectedMembers,
+        phones: selectedPhones,
       });
       setGroupName("");
       setSelectedMembers([]);
+      setSelectedPhones([]);
       await openConversation(res.data);
       await loadConversations();
     } catch (err) {
@@ -809,15 +881,16 @@ export default function WhatsAppMessenger() {
   };
 
   const addMembersToGroup = async () => {
-    if (!active || selectedMembers.length === 0) {
+    if (!active || (selectedMembers.length === 0 && selectedPhones.length === 0)) {
       setError("Select at least one person");
       return;
     }
     setLoading(true);
     setError("");
     try {
-      const res = await chatApi.addMembers(active._id, selectedMembers);
+      const res = await chatApi.addMembers(active._id, selectedMembers, selectedPhones);
       setSelectedMembers([]);
+      setSelectedPhones([]);
       setSearch("");
       rememberGroup(res.data);
       setView("info");
@@ -1089,6 +1162,24 @@ export default function WhatsAppMessenger() {
 
           {view === "list" ? (
             <div className="flex-1 overflow-y-auto overflow-x-hidden bg-[#111b21] min-w-0">
+              {authed && waSession && !waSession.linked ? (
+                <div className="border-b border-white/10 bg-[#202c33] px-3 py-3 text-center">
+                  <p className="text-sm font-medium">Connect WhatsApp</p>
+                  <p className="mt-1 text-xs text-slate-400">
+                    Scan this with the company WhatsApp (Linked devices). Then any number you add can send and receive here.
+                  </p>
+                  {waSession.qr ? (
+                    <img src={waSession.qr} alt="WhatsApp QR code" className="mx-auto mt-2 h-40 w-40 rounded bg-white p-1" />
+                  ) : (
+                    <p className="mt-2 text-xs text-slate-400">Waiting for the QR code…</p>
+                  )}
+                </div>
+              ) : null}
+              {authed && waSession?.linked ? (
+                <p className="bg-[#202c33] px-3 py-1 text-center text-[11px] text-[#25D366]">
+                  WhatsApp connected{waSession.phone ? ` · ${waSession.phone}` : ""}
+                </p>
+              ) : null}
               {authed ? (
                 <div className="sticky top-0 z-10 flex items-center gap-2 bg-[#202c33] px-3 py-2">
                   <Search className="h-4 w-4 text-slate-400" />
@@ -1126,7 +1217,20 @@ export default function WhatsAppMessenger() {
                       </button>
                     ))
                 : null}
-              {search.trim() && authed && contacts.filter((c) => !c.isAiBot || /ai|ressichem|assistant/i.test(search)).length === 0 ? (
+              {phoneDigits(search) && !contacts.some((c) => phoneDigits(c.phone || "") === phoneDigits(search)) ? (
+                <button
+                  type="button"
+                  onClick={() => void startWhatsApp(phoneDigits(search))}
+                  className="flex w-full items-center gap-3 border-b border-white/5 px-3 py-3 text-left hover:bg-[#202c33]"
+                >
+                  <span className="flex h-11 w-11 items-center justify-center rounded-full bg-[#25D366] text-sm font-semibold text-[#111]">WA</span>
+                  <span>
+                    <span className="block font-medium">Message +{phoneDigits(search)} on WhatsApp</span>
+                    <span className="block text-xs text-slate-400">No staff account. Replies come back in this chat.</span>
+                  </span>
+                </button>
+              ) : null}
+              {search.trim() && authed && contacts.filter((c) => !c.isAiBot || /ai|ressichem|assistant/i.test(search)).length === 0 && !phoneDigits(search) ? (
                 <p className="p-6 text-center text-sm text-slate-400">No one matches that name or number.</p>
               ) : null}
               {!search.trim() && conversations.length === 0 ? (
@@ -1221,10 +1325,29 @@ export default function WhatsAppMessenger() {
                 <input
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Search name or phone"
+                  placeholder="Search name or WhatsApp number"
                   className="flex-1 bg-transparent text-sm outline-none"
                 />
               </div>
+              {phoneDigits(search) ? (
+                <button
+                  type="button"
+                  onClick={() => (view === "new" ? void startWhatsApp(phoneDigits(search)) : togglePhone(phoneDigits(search)))}
+                  className="flex w-full items-center gap-3 border-b border-white/5 px-3 py-3 text-left hover:bg-[#202c33]"
+                >
+                  <span className="flex h-10 w-10 items-center justify-center rounded-full bg-[#25D366] text-xs font-semibold text-[#111]">WA</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-medium">
+                      {view === "group" && selectedPhones.includes(phoneDigits(search))
+                        ? `Added +${phoneDigits(search)}`
+                        : view === "group"
+                          ? `Add +${phoneDigits(search)} on WhatsApp`
+                          : `Message +${phoneDigits(search)} on WhatsApp`}
+                    </span>
+                    <span className="block text-xs text-slate-400">No login. They use their own WhatsApp.</span>
+                  </span>
+                </button>
+              ) : null}
               <div className="flex-1 overflow-y-auto">
                 {contacts.map((c) => {
                   const selected = selectedMembers.includes(c.userId);
@@ -1308,13 +1431,14 @@ export default function WhatsAppMessenger() {
                     </div>
                   )}
                   <div className="flex items-center justify-between">
-                    <p className="text-sm text-slate-300">{(active.participants || []).length} members</p>
+                    <p className="text-sm text-slate-300">{(active.participants || []).length + (active.externalContacts || []).length} members</p>
                     {amGroupAdmin ? (
                       <button
                         type="button"
                         className="text-sm font-medium text-[#25D366]"
                         onClick={() => {
                           setSelectedMembers([]);
+                          setSelectedPhones([]);
                           setSearch("");
                           setError("");
                           setView("addMembers");
@@ -1372,6 +1496,24 @@ export default function WhatsAppMessenger() {
                           </div>
                         );
                       })}
+                    {(active.externalContacts || []).map((contact) => (
+                      <div key={contact.phone} className="flex items-center gap-3 px-3 py-3">
+                        <span className="flex h-10 w-10 items-center justify-center rounded-full bg-[#25D366] text-xs font-semibold text-[#111]">WA</span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate font-medium">{contact.name}</span>
+                          <span className="block truncate text-xs text-slate-400">WhatsApp +{contact.phone}</span>
+                          {amGroupAdmin ? (
+                            <button
+                              type="button"
+                              className="mt-1 text-[11px] text-red-300"
+                              onClick={() => void removeGroupMember(`wa:${contact.phone}`, contact.name || `+${contact.phone}`)}
+                            >
+                              Remove
+                            </button>
+                          ) : null}
+                        </span>
+                      </div>
+                    ))}
                   </div>
                   <button
                     type="button"
@@ -1389,10 +1531,22 @@ export default function WhatsAppMessenger() {
                     <input
                       value={search}
                       onChange={(e) => setSearch(e.target.value)}
-                      placeholder="Search name or phone"
+                      placeholder="Search name or WhatsApp number"
                       className="flex-1 bg-transparent text-sm outline-none"
                     />
                   </div>
+                  {phoneDigits(search) && !(active.externalContacts || []).some((contact) => contact.phone === phoneDigits(search)) ? (
+                    <button
+                      type="button"
+                      onClick={() => togglePhone(phoneDigits(search))}
+                      className="flex w-full items-center gap-3 border-b border-white/5 px-3 py-3 text-left hover:bg-[#202c33]"
+                    >
+                      <span className="flex h-10 w-10 items-center justify-center rounded-full bg-[#25D366] text-xs font-semibold text-[#111]">WA</span>
+                      <span className="font-medium">
+                        {selectedPhones.includes(phoneDigits(search)) ? `Added +${phoneDigits(search)}` : `Add +${phoneDigits(search)} on WhatsApp`}
+                      </span>
+                    </button>
+                  ) : null}
                   <div className="flex-1">
                     {contacts
                       .filter((c) => {
@@ -1438,11 +1592,11 @@ export default function WhatsAppMessenger() {
                   <div className="p-3">
                     <button
                       type="button"
-                      disabled={loading || selectedMembers.length === 0}
+                      disabled={loading || (selectedMembers.length === 0 && selectedPhones.length === 0)}
                       onClick={() => void addMembersToGroup()}
                       className="w-full rounded-lg bg-[#25D366] py-2 text-sm font-semibold text-[#111] disabled:opacity-50"
                     >
-                      Add {selectedMembers.length || ""} {selectedMembers.length === 1 ? "member" : "members"}
+                      Add {selectedMembers.length + selectedPhones.length || ""} {selectedMembers.length + selectedPhones.length === 1 ? "member" : "members"}
                     </button>
                   </div>
                 </div>
@@ -1607,6 +1761,9 @@ export default function WhatsAppMessenger() {
                             return (
                               <p className="text-sm whitespace-pre-wrap break-words [overflow-wrap:anywhere]">
                                 {renderMessageBody(m.text, m.mentions)}
+                                {m.whatsappStatus === "failed" && m.whatsappError ? (
+                                  <p className="mt-1 text-[10px] text-amber-200">{m.whatsappError}</p>
+                                ) : null}
                               </p>
                             );
                           })()}

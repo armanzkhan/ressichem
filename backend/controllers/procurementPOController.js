@@ -19,6 +19,9 @@ const {
 } = require("../utils/procurementPrRouting");
 const PurchaseRequisition = require("../models/PurchaseRequisition");
 const procurementPrNotificationService = require("../services/procurementPrNotificationService");
+const { sendSpreadsheet } = require("../utils/procurementSpreadsheet");
+const { purchaseOrderLineRows } = require("../utils/procurementRegisterExport");
+const { htmlToPdfBuffer, sendPdf } = require("../utils/htmlToPdf");
 
 const supplierPopulate =
   "supplierCode name defaultCurrency paymentTerms street city address country mobile phone phoneDialCode taxId banking";
@@ -106,18 +109,63 @@ exports.getById = async (req, res) => {
   }
 };
 
+async function loadPrintablePurchaseOrder(req) {
+  const company_id = getCompanyId(req);
+  const data = await PurchaseOrder.findOne({ _id: req.params.id, company_id })
+    .populate("supplier", supplierPopulate)
+    .populate("suppliers", supplierPopulate)
+    .lean();
+  return data;
+}
+
 exports.print = async (req, res) => {
   try {
-    const company_id = getCompanyId(req);
-    const data = await PurchaseOrder.findOne({ _id: req.params.id, company_id })
-      .populate("supplier", supplierPopulate)
-      .populate("suppliers", supplierPopulate)
-      .lean();
+    const data = await loadPrintablePurchaseOrder(req);
     if (!data) return res.status(404).send("Purchase order not found");
     res.setHeader("Content-Type", "text/html; charset=utf-8");
     return res.send(renderPOHtml(enrichDocForPrint(data)));
   } catch (err) {
     return res.status(500).send(err.message);
+  }
+};
+
+exports.downloadPdf = async (req, res) => {
+  try {
+    const data = await loadPrintablePurchaseOrder(req);
+    if (!data) return res.status(404).json({ success: false, message: "Purchase order not found" });
+    const buffer = await htmlToPdfBuffer(renderPOHtml(enrichDocForPrint(data)));
+    return sendPdf(res, buffer, data.poNumber || "purchase-order");
+  } catch (err) {
+    return res.status(err.status || 500).json({ success: false, message: err.message });
+  }
+};
+
+exports.exportList = async (req, res) => {
+  try {
+    await ensureUserDepartment(req.user);
+    const company_id = getCompanyId(req);
+    const format = String(req.query.format || "xlsx").toLowerCase() === "csv" ? "csv" : "xlsx";
+    const { status, purchaseType } = req.query;
+    const query = { company_id, isActive: { $ne: false } };
+    if (status) query.status = status;
+    if (purchaseType) query.purchaseType = purchaseType;
+    await applyPurchaseOrderVisibility(query, req.user);
+    const data = await PurchaseOrder.find(query)
+      .populate("supplier", "supplierCode name")
+      .populate("requisition", "requisitionNumber")
+      .populate("createdBy", creatorPopulate)
+      .sort({ createdAt: -1 })
+      .lean();
+    const scope = purchaseType === "local" ? "local" : "import";
+    return sendSpreadsheet(
+      res,
+      purchaseOrderLineRows(data),
+      "Purchase orders",
+      `procurement-purchase-orders-${scope}`,
+      format
+    );
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
   }
 };
 

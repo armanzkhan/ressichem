@@ -47,12 +47,26 @@ function parseSpreadsheetBuffer(buffer) {
 function buildSpreadsheetBuffer(rows, sheetName = "Sheet1", format = "xlsx") {
   const worksheet = XLSX.utils.json_to_sheet(rows);
   const workbook = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(workbook, worksheet, sheetName);
+  const safeName = String(sheetName || "Sheet1").slice(0, 31) || "Sheet1";
+  XLSX.utils.book_append_sheet(workbook, worksheet, safeName);
   if (format === "csv") {
     const csv = XLSX.utils.sheet_to_csv(worksheet);
     return Buffer.from(csv, "utf8");
   }
   return XLSX.write(workbook, { type: "buffer", bookType: "xlsx" });
+}
+
+function sendSpreadsheet(res, rows, sheetName, filenameBase, format) {
+  const fmt = String(format || "xlsx").toLowerCase() === "csv" ? "csv" : "xlsx";
+  const buffer = buildSpreadsheetBuffer(rows, sheetName, fmt);
+  const contentType =
+    fmt === "csv"
+      ? "text/csv; charset=utf-8"
+      : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+  const filename = `${String(filenameBase || "export").replace(/[^\w.-]+/g, "_")}.${fmt}`;
+  res.setHeader("Content-Type", contentType);
+  res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+  return res.send(buffer);
 }
 
 const TEMPLATES = {
@@ -190,6 +204,7 @@ function buildTemplateBuffer(type, format = "xlsx") {
 module.exports = {
   parseSpreadsheetBuffer,
   buildSpreadsheetBuffer,
+  sendSpreadsheet,
   buildTemplateBuffer,
   getTemplate,
   normalizeKey,

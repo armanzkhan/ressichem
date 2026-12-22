@@ -10,6 +10,7 @@ router.use(authMiddleware);
 router.use(permissionMiddleware(["procurement.access"]));
 
 router.get("/", permissionMiddleware(["procurement.requisitions.read"]), ctrl.list);
+router.get("/export", permissionMiddleware(["procurement.requisitions.read"]), ctrl.exportList);
 router.get("/report/monthly", permissionMiddleware(["procurement.requisitions.read"]), reportCtrl.monthlyReport);
 router.get(
   "/report/approved-daily-cost",

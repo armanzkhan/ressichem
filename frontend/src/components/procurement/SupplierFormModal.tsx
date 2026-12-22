@@ -112,7 +112,7 @@ export function supplierRecordToForm(
     country: r.country || "",
     countryCode: r.countryCode || getCountryCode(r.country || ""),
     phoneDialCode: r.phoneDialCode || getCountryDialCode(r.country || ""),
-    defaultCurrency: r.defaultCurrency || "USD",
+    defaultCurrency: section === "local" ? "PKR" : r.defaultCurrency || "PKR",
     paymentTerms: paymentOptions.includes(paymentTerms as (typeof paymentOptions)[number])
       ? paymentTerms
       : "",

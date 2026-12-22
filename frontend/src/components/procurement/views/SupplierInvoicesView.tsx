@@ -26,6 +26,8 @@ import {
   purchaseTypeForSection,
 } from "@/lib/procurementScope";
 import { formatProcurementAmount } from "@/lib/procurementMoney";
+import { downloadProcurementFile } from "@/lib/procurementDownload";
+import { ProcurementExportButtons } from "@/components/procurement/ProcurementExportButtons";
 
 type Props = { section: "local" | "import" };
 
@@ -37,6 +39,7 @@ export function SupplierInvoicesView({ section }: Props) {
   const [error, setError] = useState("");
   const [showForm, setShowForm] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [form, setForm] = useState({
     supplier: "",
     purchaseOrder: "",
@@ -70,6 +73,22 @@ export function SupplierInvoicesView({ section }: Props) {
     load();
   }, [load]);
 
+  const exportRegister = async (format: "xlsx" | "csv") => {
+    setExporting(true);
+    setError("");
+    try {
+      const path = procurementApi.supplierInvoicesExportPath({
+        format,
+        purchaseType: purchaseTypeForSection(section),
+      });
+      await downloadProcurementFile(path, `procurement-supplier-invoices-${section}.${format}`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Export failed");
+    } finally {
+      setExporting(false);
+    }
+  };
+
   const createInvoice = async () => {
     if (!form.supplier) {
       setError("Select a supplier");
@@ -85,7 +104,7 @@ export function SupplierInvoicesView({ section }: Props) {
         supplierInvoiceNo: form.supplierInvoiceNo,
         invoiceDate: form.invoiceDate,
         purchaseType: purchaseTypeForSection(section),
-        currency: selectedPo?.currency || (section === "local" ? "PKR" : "USD"),
+        currency: section === "local" ? "PKR" : selectedPo?.currency || "PKR",
         total: form.total ? Number(form.total) : selectedPo?.total || 0,
         notes: form.notes,
       });
@@ -114,6 +133,7 @@ export function SupplierInvoicesView({ section }: Props) {
       addLabel="Supplier invoice"
     >
       {error ? <Alert message={error} /> : null}
+      <ProcurementExportButtons onExport={(format) => void exportRegister(format)} busy={exporting} />
       {loading ? (
         <LoadingText />
       ) : (

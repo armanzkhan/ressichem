@@ -654,6 +654,13 @@ export const procurementApi = {
     return request<{ success: boolean; data: ExchangeRateInfo }>(`/api/procurement/exchange-rate?${sp}`);
   },
 
+  suppliersExportPath: (params?: { section?: string; search?: string; format?: "xlsx" | "csv" }) => {
+    const sp = new URLSearchParams();
+    sp.set("format", params?.format || "xlsx");
+    if (params?.section) sp.set("section", params.section);
+    if (params?.search) sp.set("search", params.search);
+    return `/api/procurement/suppliers/export?${sp}`;
+  },
   listSuppliers: (params?: { search?: string }) => {
     const q = params?.search ? `?search=${encodeURIComponent(params.search)}` : "";
     return request<{ success: boolean; data: ProcurementSupplier[] }>(`/api/procurement/suppliers${q}`);
@@ -695,6 +702,23 @@ export const procurementApi = {
     request(`/api/procurement/prices/${id}`, { method: "PUT", body: JSON.stringify(body) }),
   deletePrice: (id: string) => request(`/api/procurement/prices/${id}`, { method: "DELETE" }),
 
+  requisitionsExportPath: (params?: {
+    purchaseType?: string;
+    status?: string;
+    fulfillmentStatus?: string;
+    location?: string;
+    search?: string;
+    format?: "xlsx" | "csv";
+  }) => {
+    const sp = new URLSearchParams();
+    sp.set("format", params?.format || "xlsx");
+    if (params?.purchaseType) sp.set("purchaseType", params.purchaseType);
+    if (params?.status) sp.set("status", params.status);
+    if (params?.fulfillmentStatus) sp.set("fulfillmentStatus", params.fulfillmentStatus);
+    if (params?.location) sp.set("location", params.location);
+    if (params?.search) sp.set("search", params.search);
+    return `/api/procurement/requisitions/export?${sp}`;
+  },
   listRequisitions: (params?: {
     status?: string;
     purchaseType?: string;
@@ -855,6 +879,13 @@ export const procurementApi = {
     return `/api/procurement/requisitions/report/monthly/export?${sp}`;
   },
 
+  purchaseOrdersExportPath: (params?: { status?: string; purchaseType?: string; format?: "xlsx" | "csv" }) => {
+    const sp = new URLSearchParams();
+    sp.set("format", params?.format || "xlsx");
+    if (params?.status) sp.set("status", params.status);
+    if (params?.purchaseType) sp.set("purchaseType", params.purchaseType);
+    return `/api/procurement/purchase-orders/export?${sp}`;
+  },
   listPurchaseOrders: (params?: { status?: string; purchaseType?: string }) => {
     const sp = new URLSearchParams();
     if (params?.status) sp.set("status", params.status);
@@ -1057,6 +1088,19 @@ export const procurementApi = {
   },
   getGrn: (id: string) => request<{ success: boolean; data: ProcurementGrn }>(`/api/procurement/grn/${id}`),
 
+  supplierInvoicesExportPath: (params?: {
+    purchaseType?: string;
+    status?: string;
+    purchaseOrder?: string;
+    format?: "xlsx" | "csv";
+  }) => {
+    const sp = new URLSearchParams();
+    sp.set("format", params?.format || "xlsx");
+    if (params?.purchaseType) sp.set("purchaseType", params.purchaseType);
+    if (params?.status) sp.set("status", params.status);
+    if (params?.purchaseOrder) sp.set("purchaseOrder", params.purchaseOrder);
+    return `/api/procurement/supplier-invoices/export?${sp}`;
+  },
   listSupplierInvoices: (params?: { purchaseType?: string; status?: string; purchaseOrder?: string }) => {
     const sp = new URLSearchParams();
     if (params?.purchaseType) sp.set("purchaseType", params.purchaseType);
