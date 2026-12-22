@@ -310,6 +310,7 @@ export type HubCatalog = {
   dryers: { code: string; name: string }[];
   sandMaterials: string[];
   dryerStatuses: string[];
+  rejectReasons: string[];
   stoppageReasons: string[];
   downtimeReasons: string[];
   shifts: { name: string; start: string; end: string }[];

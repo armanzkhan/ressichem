@@ -59,7 +59,10 @@ function withDefaults(date: string, catalog: HubCatalog | null, data: Partial<Hu
     shifts: data.shifts || [],
     inventory: { ...base.inventory, ...(data.inventory || {}) },
     production: data.production || [],
-    dryers: base.dryers.map((dryer) => ({ runs: [], ...dryer, ...(savedDryers.find((item) => item.code === dryer.code) || {}) })),
+    dryers: base.dryers.map((dryer) => {
+      const saved = savedDryers.find((item) => item.code === dryer.code);
+      return { ...dryer, ...(saved || {}), runs: saved?.runs || dryer.runs || [] };
+    }),
     hours: data.hours && data.hours.length ? data.hours : base.hours,
     rejects: data.rejects || [],
     attachments: data.attachments || [],
